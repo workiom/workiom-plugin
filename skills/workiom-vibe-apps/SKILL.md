@@ -37,7 +37,8 @@ The pipeline is strict and ordered. Do not skip or reorder steps.
 ```
 
 **Changing an app that already exists starts differently.** Fetch its real
-source with `get_interface_files(interfaceId)` and edit that, rather than generating a
+source with `get_interface_files(interfaceId)` (the file list), then
+`get_interface_files(interfaceId, path: [...])` (the contents), and edit that, rather than generating a
 replacement — see "Editing an app you didn't build in this session". Steps 2
 and 5 to 7 still apply; steps 3 and 4 shrink to the change being asked for.
 
@@ -951,10 +952,17 @@ first:
 
 ```
 (Step 0 already listed them)            → find it there
-get_interface_files(interfaceId)        → the live version's files, as a files map
+get_interface_files(interfaceId)        → the live version's file list (paths, sizes, which are binary)
+get_interface_files(interfaceId, path: [...])
+                                        → those files' contents, as a files map
    edit the files                       → keep everything not being changed
 add_interface_version(interfaceId, ...) → publish the edit
 ```
+
+A call returns at most ~200 KB of content; anything listed in `omitted` needs
+another call. Binary files come back (as base64) only when named in `path`.
+`add_interface_version` must carry **every** file in the file list, unchanged and
+binary ones included, so read them all before publishing.
 
 Step 2's schema discovery still runs — the fetched source tells you what the
 app does, never what the list currently contains.
@@ -1108,8 +1116,9 @@ Other operations, when asked:
 
 - `get_interface(interfaceId)` — the interface's `liveVersion`, plus (for owners) `latestVersion` and
   `versions` with `createdAt`/`createdBy`
-- `get_interface_files(interfaceId, version?)` — read a version's source back as a
-  files map, defaulting to the live one
+- `get_interface_files(interfaceId, version?, path?)` — list a version's files, or read the
+  named files' contents as a files map (≤ ~200 KB per call, binaries only when named),
+  defaulting to the live one
 - `publish_interface_version(interfaceId, version)` — **roll back** by publishing an
   older version number; the files are already stored, so this is instant and
   cannot leave the app broken
