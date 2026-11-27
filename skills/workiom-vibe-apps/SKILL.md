@@ -31,7 +31,7 @@ The pipeline is strict and ordered. Do not skip or reorder steps.
 2. Discover   MCP: app → list(s) → fields   (live schema, never memory)
 3. Confirm    ~10 schema-grounded content + style questions
 4. Generate   system rules below + <app_schema> → files (html/css/js/json, 1+ pages)
-5. Validate   python3 scripts/vibe-pack.py <folder> --json  → files map
+5. Validate   python3 <skill dir>/scripts/vibe-pack.py <folder> --json  → files map
 6. Preview    Artifact side-panel preview vs. mock data, iterate    (when available)
 7. Publish    MCP: create_interface / add_interface_version → live URL
 ```
@@ -114,10 +114,11 @@ If the user can't name the list, show them candidates from `get_apps` /
 get_apps                                → find the app (ask if ambiguous)
 find_list_by_name(appId, listName)      → list UUID (on miss it returns
                                           availableLists — offer those)
-get_list_info(listId)                   → fields: id, name, dataType,
+get_list_info(listId)                   → fields: id, name, type, typeName,
                                           isRequired, isPrimaryRecordName,
-                                          isSystemField,
+                                          isSystemField, isLookup, isRollup,
                                           isComputed, isReadOnly,
+                                          defaultValue (only when set),
                                           staticListValues
 ```
 
@@ -125,14 +126,18 @@ Repeat per list for multi-list apps.
 
 **Two failure modes to guard against, both observed in production:**
 
-- **Trust the numeric `dataType`, never `typeName`.** The MCP has mislabelled
-  `dataType: 16` (Status) as "Location" and "Field Lookup". The numeric code
-  plus `staticListValues` are authoritative.
+- **Decide on `type`, never `typeName`.** `type` is the API's own field type
+  (`text`, `number`, `dateTime`, `staticSelect`, `status`,
+  `multiStaticSelect`, `linkList`, `user`, `multiUser`, `file`, …).
+  `typeName` is only a display label built from it ("Field Lookup",
+  "Computed (Number)", "Text (Multi-line)"), so read lookups, rollups and
+  formulas from `isLookup`/`isRollup`/`isComputed`, and select options from
+  `staticListValues`.
 - **Copy option labels character-for-character** — spaces, pipes, emoji, case.
   `"Feature | Improvement"` has spaces around the pipe; a normalised version
   is silently ignored by the API.
 
-Discovery's output — every field's id, name, dataType, and (for selects) its
+Discovery's output — every field's id, name, type, and (for selects) its
 verbatim option labels — is the raw material for Step 3's questions. Don't
 ask the user to choose fields or presentation before this step runs.
 
@@ -991,8 +996,12 @@ Write the files to a folder named after the app id
 `_health`, `admin`), then:
 
 ```bash
-python3 scripts/vibe-pack.py ./<interfaceId>/ --json
+python3 <skill dir>/scripts/vibe-pack.py ./<interfaceId>/ --json
 ```
+
+`<skill dir>` is the folder that holds this SKILL.md: `scripts/` is relative
+to the skill, not to your working directory, so a bare
+`python3 scripts/vibe-pack.py` only works when run from inside it.
 
 - **Exit 0** → the files map is on stdout, ready for Step 7. Diagnostics go to
   stderr, so stdout is safe to parse.
