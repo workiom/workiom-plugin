@@ -3,7 +3,7 @@ name: workiom-vibe-apps
 description: >
   Generate Workiom "vibe apps" — self-contained static web apps, one page or
   several plus any assets they need, that run inside a Workiom tenant at
-  {tenant}.workiom.com/vibe/{appId}/ and interact with Workiom lists using
+  {tenant}.workiom.com/interface/{appId}/ and interact with Workiom lists using
   the logged-in viewer's own session. Use this skill whenever the user asks
   to build, generate, change, or package an internal Workiom page, form,
   tracker, or mini-app — e.g. "I need an app that collects bug reports",
@@ -230,7 +230,7 @@ answer decide. Reference any split-out file by **relative path**.
 ### Multi-page apps
 
 The platform serves any file in the bundle at its own path under
-`{tenant}.workiom.com/vibe/{appId}/...` — the bare app URL resolves to
+`{tenant}.workiom.com/interface/{appId}/...` — the bare app URL resolves to
 `index.html`, but a second file like `settings.html` is directly reachable
 and loads as a real page. So a genuine multi-page app — separate `.html`
 documents linked by relative `<a href="page.html">` — works today. Rules
@@ -271,7 +271,7 @@ that make it actually work under the platform's constraints:
   runtime — see "Calling the API". Hardcoding one is the same class of mistake
   as hardcoding a tenant id.
 - **Relative asset paths only.** `src="assets/x.jpg"` — never a leading `/`
-  (resolves outside the app and 404s), never `/vibe/{appId}/…` (breaks on
+  (resolves outside the app and 404s), never `/interface/{appId}/…` (breaks on
   rename), never a `<base>` tag (CSP `base-uri 'none'` ignores it).
 - **Allowed file types**: `html css js json svg png jpg jpeg webp gif ico
   woff woff2 txt map`. Limits: ≤200 files, ≤5 MiB per file. The platform
@@ -1109,7 +1109,7 @@ not upload them again or create the interface again. Call
 `publish_interface_version(interfaceId, version)` with the version the answer
 gives, and tell the user what failed if that fails too.
 
-Then tell the user where it is: `{tenant}.workiom.com/vibe/{appId}/`, which
+Then tell the user where it is: `{tenant}.workiom.com/interface/{appId}/`, which
 opens for any logged-in user in that workspace.
 
 Other operations, when asked:

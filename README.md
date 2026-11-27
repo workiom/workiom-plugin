@@ -41,7 +41,7 @@ It reads the list's real fields, checks what you want the app to do and how it
 should look, builds it, and publishes it. You get a URL:
 
 ```
-{tenant}.workiom.com/vibe/{appId}/
+{tenant}.workiom.com/interface/{appId}/
 ```
 
 Anyone logged into that workspace can open it. The app acts as whoever is
