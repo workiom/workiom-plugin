@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """
-vibe-pack — validate a vibe app bundle and assemble the zip.
+vibe-pack — validate an interface bundle (vibe app or vibe view) and assemble the zip.
 
 Usage:
     vibe-pack.py <source-dir> [-o out.zip]     validate folder, write zip
     vibe-pack.py <existing.zip> --check        validate a zip someone else made
     vibe-pack.py <source-dir> --json           validate, print the files map
+    ... --type view                            validate as a vibe view (default: --type app)
 
 Exit 0 = valid (zip written if input was a folder). Exit 1 = violations listed.
+
+--type is the interface's type, which is fixed when it is created. A vibe view
+(--type view) must carry the mount contract: index.html, theme.js, app.js,
+styles.css and mount.js exporting mount() and unmount(), no second .html page, the
+--vibe-build marker, and one build number across ?b=, BUILD and --vibe-build.
+A vibe app (--type app) must not have a mount.js.
 
 --json prints the bundle as {"path": "content"} on stdout, ready to hand to the
 create_vibe_app / add_vibe_version MCP tools. Nothing is written to disk and no
@@ -136,6 +143,112 @@ def validate_entries(entries):
     return errors, warnings
 
 
+# Local <script src> and stylesheet <link href> references, for the build-number checks.
+SCRIPT_SRC_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']', re.I)
+LINK_TAG_RE = re.compile(r'<link\b[^>]*>', re.I)
+HREF_RE = re.compile(r'\bhref\s*=\s*["\']([^"\']+)["\']', re.I)
+BUILD_QS_RE = re.compile(r'[?&]b=([0-9]+)(?:&|$)')
+MOUNT_EXPORT_RE = re.compile(r'\bexport\s+(?:async\s+)?function\s+mount\s*\(')
+UNMOUNT_EXPORT_RE = re.compile(r'\bexport\s+(?:async\s+)?function\s+unmount\s*\(')
+MOUNT_GLOBAL_RE = re.compile(r'\bconst\s+GLOBAL\s*=\s*["\']([A-Za-z_$][A-Za-z0-9_$]*)["\']')
+APP_BUILD_RE = re.compile(r'\bconst\s+BUILD\s*=\s*["\']?([0-9]+)["\']?')
+CSS_BUILD_RE = re.compile(r'--vibe-build\s*:\s*["\']?([0-9]+)')
+PLACEHOLDER = "{InterfaceGlobal}"
+
+
+def local_asset_refs(html):
+    """(ref) for every same-bundle script src and stylesheet href in an HTML document."""
+    refs = list(SCRIPT_SRC_RE.findall(html))
+    for tag in LINK_TAG_RE.findall(html):
+        m = HREF_RE.search(tag)
+        if m and ("stylesheet" in tag.lower() or m.group(1).split("?")[0].endswith(".css")):
+            refs.append(m.group(1))
+    return [r for r in refs if not re.match(r'^(?:[a-z]+:|//)', r, re.I)]
+
+
+def validate_type(entries, kind):
+    """Checks that depend on the interface's type. Returns (errors, warnings)."""
+    errors, warnings = [], []
+    texts = {}
+    for path, data in entries:
+        if ext_of(path) in TEXT_EXT:
+            try:
+                texts[path] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                pass  # already reported by validate_entries
+    paths = {p for p, _ in entries}
+
+    # Build numbers: every local script and stylesheet in every page carries ?b=N, one N throughout.
+    builds = set()
+    missing_build = []
+    for path, text in texts.items():
+        if ext_of(path) != "html":
+            continue
+        for ref in local_asset_refs(text):
+            m = BUILD_QS_RE.search(ref)
+            if m:
+                builds.add(m.group(1))
+            else:
+                missing_build.append(f"[{path}] '{ref}' has no ?b=<build number> — a cached older file can mix with the new ones")
+    if len(builds) > 1:
+        missing_build.append(f"different build numbers across ?b= references: {', '.join(sorted(builds, key=int))} — use one, the version being published")
+
+    if kind == "app":
+        for msg in missing_build:
+            warnings.append(msg)
+        if "mount.js" in paths:
+            errors.append("[mount.js] a vibe app must not have mount.js — it is the mount contract of vibe views "
+                          "only (remove it, or validate with --type view if this interface is a vibe view)")
+        return errors, warnings
+
+    # --- vibe view: the mount contract ---
+    errors.extend(missing_build)
+    for required in ("index.html", "theme.js", "app.js", "styles.css", "mount.js"):
+        if required not in paths:
+            errors.append(f"{required} missing — a vibe view needs index.html, theme.js, app.js, styles.css and mount.js")
+    for path in sorted(paths):
+        if ext_of(path) == "html" and path != "index.html":
+            errors.append(f"[{path}] a vibe view is one document — no .html page other than index.html")
+    for path, text in texts.items():
+        if PLACEHOLDER in text:
+            line = text.count("\n", 0, text.index(PLACEHOLDER)) + 1
+            errors.append(f"[{path}]:{line} {PLACEHOLDER} left unfilled — use the interface id in PascalCase plus App")
+
+    mount = texts.get("mount.js")
+    app = texts.get("app.js")
+    css = texts.get("styles.css")
+    if mount is not None:
+        if not MOUNT_EXPORT_RE.search(mount):
+            errors.append("[mount.js] does not export mount() — Workiom calls mount(root, ctx); use the template")
+        if not UNMOUNT_EXPORT_RE.search(mount):
+            errors.append("[mount.js] does not export unmount() — Workiom calls it to take the view down; use the template")
+        g = MOUNT_GLOBAL_RE.search(mount)
+        if not g:
+            errors.append("[mount.js] no `const GLOBAL = \"<Name>App\"` — use the template")
+        elif app is not None and not re.search(r'\b(?:global|globalThis|window)\s*\.\s*' + re.escape(g.group(1)) + r'\s*=', app):
+            errors.append(f"[app.js] does not set global.{g.group(1)}, the global mount.js creates the view from")
+    if app is not None and "mount.js" in paths and not re.search(r'\bfunction\s+create\s*\(', app):
+        errors.append("[app.js] has no create(root, env) factory — mount.js has nothing to call")
+
+    app_build = APP_BUILD_RE.search(app) if app is not None else None
+    css_build = CSS_BUILD_RE.search(css) if css is not None else None
+    if app is not None and not app_build:
+        errors.append("[app.js] no `const BUILD = \"N\"` — it is how the view spots a stale cached stylesheet")
+    if css is not None and not css_build:
+        errors.append("[styles.css] no `:root { --vibe-build: N; }` build marker at the end")
+    found = {("BUILD in app.js", app_build.group(1)) if app_build else None,
+             ("--vibe-build in styles.css", css_build.group(1)) if css_build else None}
+    found.discard(None)
+    numbers = {n for _, n in found} | builds
+    if len(numbers) > 1:
+        detail = ", ".join(f"{name} = {n}" for name, n in sorted(found))
+        if builds:
+            detail += (", " if detail else "") + "?b= = " + "/".join(sorted(builds, key=int))
+        errors.append(f"build numbers disagree ({detail}) — all must be the version being published")
+
+    return errors, warnings
+
+
 def entries_from_dir(root):
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
@@ -188,6 +301,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="validate only, write nothing")
     ap.add_argument("--json", action="store_true",
                     help="print the files map for the MCP tools instead of writing a zip")
+    ap.add_argument("--type", choices=("app", "view"), default="app",
+                    help="the interface's type: app (vibe app, the default) or view (vibe view)")
     args = ap.parse_args()
 
     # stdout carries the payload under --json, so every diagnostic goes to stderr.
@@ -205,6 +320,10 @@ def main():
         sys.exit(2)
 
     errors, warnings = validate_entries(entries)
+    if entries:
+        type_errors, type_warnings = validate_type(entries, args.type)
+        errors += type_errors
+        warnings += type_warnings
 
     for w in warnings:
         print(f"  WARN  {w}", file=out_stream)
@@ -212,7 +331,7 @@ def main():
         print(f"  FAIL  {e}", file=out_stream)
 
     total = sum(len(d) for _, d in entries)
-    print(f"\n{len(entries)} files, {total:,} bytes decoded"
+    print(f"\nvibe {args.type}: {len(entries)} files, {total:,} bytes decoded"
           f" (~{int(total*1.34):,} as base64 upload)", file=out_stream)
 
     if errors:
