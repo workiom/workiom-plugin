@@ -14,22 +14,33 @@ This plugin bundles two things that only work together:
 
 ## Install
 
-From Workiom's marketplace:
-
-```
-/plugin marketplace add workiom/workiom-claude-plugins
-/plugin install workiom-vibe-apps@workiom
-```
-
-A listing in the Claude community directory is pending review. Once it lands,
-`/plugin install workiom-plugin@claude-community` works without adding a
-marketplace first.
+Install `workiom-plugin` from the Claude community plugin directory. For how
+to add a plugin to Claude Code, follow Claude's own guide:
+<https://code.claude.com/docs/en/plugins/install>.
 
 Installing the plugin brings both parts. Sign in to the Workiom connector with
 your Workiom account the first time you use it.
 
 Vibe apps are a private beta. If the assistant tells you the feature isn't
 active for your workspace, contact support to have it switched on.
+
+## What the Workiom connector can do
+
+The connector acts as the Workiom user who signed in to it, with exactly that
+user's permissions. Besides reading apps, lists, records, members, permissions
+and notifications, its tools can **change and remove data**:
+
+- **Create, change and delete records** in your lists, one at a time or in bulk
+- **Upload files** and attach them to records
+- **Send comments and replies** on records; mentioning someone notifies them
+- **Create, publish, update, disable, enable and delete interfaces** (vibe
+  apps); publishing makes a page live for the people who can open it, and
+  deleting one removes it and all its versions for good
+- **Mark your own notifications** as read, and archive or unarchive them
+
+It **cannot** take or make payments, and it **cannot** change access: it reads
+roles and permissions but never grants, removes or edits them. The delete
+tools tell the assistant to confirm with you first.
 
 ## Use
 
@@ -41,7 +52,7 @@ It reads the list's real fields, checks what you want the app to do and how it
 should look, builds it, and publishes it. You get a URL:
 
 ```
-{tenant}.workiom.com/vibe/{appId}/
+{tenant}.workiom.com/interface/{appId}/
 ```
 
 Anyone logged into that workspace can open it. The app acts as whoever is
@@ -63,7 +74,7 @@ republishes the previous one.
 
 ## Limits
 
-- Deleting a vibe app isn't available yet — an app can be disabled instead
+- Deleting a vibe app is permanent; disable it instead when you may want it back
 - File-upload fields aren't supported inside an app; attach files in the main
   Workiom UI
 - Bundles stay within the usual caps: ≤200 files, ≤5 MiB per file, and ≤4 MiB
@@ -80,6 +91,7 @@ when you're still deciding what you want.
 
 ```
 .claude-plugin/plugin.json      plugin manifest
+.claude-plugin/icon.png         listing icon
 .mcp.json                       the Workiom connector this plugin ships with
 skills/workiom-vibe-apps/
 ├── SKILL.md                    the pipeline the assistant follows

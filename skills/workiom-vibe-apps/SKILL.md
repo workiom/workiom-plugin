@@ -3,7 +3,7 @@ name: workiom-vibe-apps
 description: >
   Generate Workiom "vibe apps" — self-contained static web apps, one page or
   several plus any assets they need, that run inside a Workiom tenant at
-  {tenant}.workiom.com/vibe/{appId}/ and interact with Workiom lists using
+  {tenant}.workiom.com/interface/{appId}/ and interact with Workiom lists using
   the logged-in viewer's own session. Use this skill whenever the user asks
   to build, generate, change, or package an internal Workiom page, form,
   tracker, or mini-app — e.g. "I need an app that collects bug reports",
@@ -26,18 +26,19 @@ MCP.
 The pipeline is strict and ordered. Do not skip or reorder steps.
 
 ```
-0. Gate       get_vibe_apps — connected AND beta enabled?         (hard stop if not)
+0. Gate       get_interfaces — connected AND beta enabled?        (hard stop if not)
 1. Require    light intake: purpose, which list(s), audience
 2. Discover   MCP: app → list(s) → fields   (live schema, never memory)
 3. Confirm    ~10 schema-grounded content + style questions
 4. Generate   system rules below + <app_schema> → files (html/css/js/json, 1+ pages)
-5. Validate   python3 scripts/vibe-pack.py <folder> --json  → files map
+5. Validate   python3 <skill dir>/scripts/vibe-pack.py <folder> --json  → files map
 6. Preview    Artifact side-panel preview vs. mock data, iterate    (when available)
-7. Publish    MCP: create_vibe_app / add_vibe_version       → live URL
+7. Publish    MCP: create_interface / add_interface_version → live URL
 ```
 
 **Changing an app that already exists starts differently.** Fetch its real
-source with `get_vibe_app_files(appId)` and edit that, rather than generating a
+source with `get_interface_files(interfaceId)` (the file list), then
+`get_interface_files(interfaceId, path: [...])` (the contents), and edit that, rather than generating a
 replacement — see "Editing an app you didn't build in this session". Steps 2
 and 5 to 7 still apply; steps 3 and 4 shrink to the change being asked for.
 
@@ -45,14 +46,19 @@ and 5 to 7 still apply; steps 3 and 4 shrink to the change being asked for.
 
 ## Step 0 — Gate: verify Workiom access FIRST
 
-Before any discovery or generation, call the Workiom MCP tool `get_vibe_apps`.
+Before any discovery or generation, call the Workiom MCP tool `get_interfaces`.
 
-**`get_vibe_apps`, not `get_apps`.** Both are cheap reads, but only
-`get_vibe_apps` passes through the vibe feature gate. A workspace without the
+**`get_interfaces`, not `get_apps`.** Both are cheap reads, but only
+`get_interfaces` passes through the interfaces feature gate. A workspace without the
 beta answers `get_apps` perfectly happily, so gating on it would let a session
 discover, confirm, generate, validate and preview an entire app before hitting
 the wall at publish. It also returns the apps that already exist, which is what
 tells you whether this request is a new app or an edit of one.
+
+The answer is `{ items, hasMore }`: each item has `id`, `name`, `status`,
+`url` and `liveVersion`. The list is paged; when `hasMore` is true the message
+says which offset to pass next, so keep paging before concluding an app does
+not exist.
 
 **If the tool is unavailable or the call errors:**
 
@@ -108,10 +114,11 @@ If the user can't name the list, show them candidates from `get_apps` /
 get_apps                                → find the app (ask if ambiguous)
 find_list_by_name(appId, listName)      → list UUID (on miss it returns
                                           availableLists — offer those)
-get_list_info(listId)                   → fields: id, name, dataType,
+get_list_info(listId)                   → fields: id, name, type, typeName,
                                           isRequired, isPrimaryRecordName,
-                                          isSystemField,
+                                          isSystemField, isLookup, isRollup,
                                           isComputed, isReadOnly,
+                                          defaultValue (only when set),
                                           staticListValues
 ```
 
@@ -119,14 +126,18 @@ Repeat per list for multi-list apps.
 
 **Two failure modes to guard against, both observed in production:**
 
-- **Trust the numeric `dataType`, never `typeName`.** The MCP has mislabelled
-  `dataType: 16` (Status) as "Location" and "Field Lookup". The numeric code
-  plus `staticListValues` are authoritative.
+- **Decide on `type`, never `typeName`.** `type` is the API's own field type
+  (`text`, `number`, `dateTime`, `staticSelect`, `status`,
+  `multiStaticSelect`, `linkList`, `user`, `multiUser`, `file`, …).
+  `typeName` is only a display label built from it ("Field Lookup",
+  "Computed (Number)", "Text (Multi-line)"), so read lookups, rollups and
+  formulas from `isLookup`/`isRollup`/`isComputed`, and select options from
+  `staticListValues`.
 - **Copy option labels character-for-character** — spaces, pipes, emoji, case.
   `"Feature | Improvement"` has spaces around the pipe; a normalised version
   is silently ignored by the API.
 
-Discovery's output — every field's id, name, dataType, and (for selects) its
+Discovery's output — every field's id, name, type, and (for selects) its
 verbatim option labels — is the raw material for Step 3's questions. Don't
 ask the user to choose fields or presentation before this step runs.
 
@@ -224,7 +235,7 @@ answer decide. Reference any split-out file by **relative path**.
 ### Multi-page apps
 
 The platform serves any file in the bundle at its own path under
-`{tenant}.workiom.com/vibe/{appId}/...` — the bare app URL resolves to
+`{tenant}.workiom.com/interface/{appId}/...` — the bare app URL resolves to
 `index.html`, but a second file like `settings.html` is directly reachable
 and loads as a real page. So a genuine multi-page app — separate `.html`
 documents linked by relative `<a href="page.html">` — works today. Rules
@@ -265,7 +276,7 @@ that make it actually work under the platform's constraints:
   runtime — see "Calling the API". Hardcoding one is the same class of mistake
   as hardcoding a tenant id.
 - **Relative asset paths only.** `src="assets/x.jpg"` — never a leading `/`
-  (resolves outside the app and 404s), never `/vibe/{appId}/…` (breaks on
+  (resolves outside the app and 404s), never `/interface/{appId}/…` (breaks on
   rename), never a `<base>` tag (CSP `base-uri 'none'` ignores it).
 - **Allowed file types**: `html css js json svg png jpg jpeg webp gif ico
   woff woff2 txt map`. Limits: ≤200 files, ≤5 MiB per file. The platform
@@ -945,16 +956,23 @@ silently discards every customisation you can't see. Pull the real source
 first:
 
 ```
-(Step 0 already listed them)       → find it there
-get_vibe_app_files(appId)          → the live version's files, as a files map
-   edit the files                  → keep everything not being changed
-add_vibe_version(appId, ...)       → publish the edit
+(Step 0 already listed them)            → find it there
+get_interface_files(interfaceId)        → the live version's file list (paths, sizes, which are binary)
+get_interface_files(interfaceId, path: [...])
+                                        → those files' contents, as a files map
+   edit the files                       → keep everything not being changed
+add_interface_version(interfaceId, ...) → publish the edit
 ```
+
+A call returns at most ~200 KB of content; anything listed in `omitted` needs
+another call. Binary files come back (as base64) only when named in `path`.
+`add_interface_version` must carry **every** file in the file list, unchanged and
+binary ones included, so read them all before publishing.
 
 Step 2's schema discovery still runs — the fetched source tells you what the
 app does, never what the list currently contains.
 
-If `get_vibe_app_files` reports no stored bundle, the app predates bundle
+If `get_interface_files` reports no stored bundle, the app predates bundle
 archiving and its source cannot be recovered. Say so before rebuilding, and
 confirm the user accepts losing whatever the original had.
 
@@ -978,8 +996,12 @@ Write the files to a folder named after the app id
 `_health`, `admin`), then:
 
 ```bash
-python3 scripts/vibe-pack.py ./<appId>/ --json
+python3 <skill dir>/scripts/vibe-pack.py ./<interfaceId>/ --json
 ```
+
+`<skill dir>` is the folder that holds this SKILL.md: `scripts/` is relative
+to the skill, not to your working directory, so a bare
+`python3 scripts/vibe-pack.py` only works when run from inside it.
 
 - **Exit 0** → the files map is on stdout, ready for Step 7. Diagnostics go to
   stderr, so stdout is safe to parse.
@@ -1077,31 +1099,39 @@ tools take the files themselves.
 **New app:**
 
 ```
-create_vibe_app(appId, name, icon, color, description, files)
+create_interface(interfaceId, name, icon, color, description, files)
 ```
 
-**Updating an app that already exists** — check with `get_vibe_apps` first:
+**Updating an app that already exists** — check with `get_interfaces` first:
 
 ```
-add_vibe_version(appId, versionName, files)
+add_interface_version(interfaceId, versionName, files)
 ```
 
 Both publish immediately by default and return the version that went live.
 Pass `publish: false` only when the user explicitly wants a draft they will
 review before it goes live.
 
-Then tell the user where it is: `{tenant}.workiom.com/vibe/{appId}/`, which
+Check `published` in the answer. If the upload worked but publishing did not
+(`published: false` with a `publishError`), the files are already saved: do
+not upload them again or create the interface again. Call
+`publish_interface_version(interfaceId, version)` with the version the answer
+gives, and tell the user what failed if that fails too.
+
+Then tell the user where it is: `{tenant}.workiom.com/interface/{appId}/`, which
 opens for any logged-in user in that workspace.
 
 Other operations, when asked:
 
-- `get_vibe_app(appId)` — version history and which version is currently live
-- `get_vibe_app_files(appId, version?)` — read a version's source back as a
-  files map, defaulting to the live one
-- `publish_vibe_version(appId, version)` — **roll back** by publishing an
+- `get_interface(interfaceId)` — the interface's `liveVersion`, plus (for owners) `latestVersion` and
+  `versions` with `createdAt`/`createdBy`
+- `get_interface_files(interfaceId, version?, path?)` — list a version's files, or read the
+  named files' contents as a files map (≤ ~200 KB per call, binaries only when named),
+  defaulting to the live one
+- `publish_interface_version(interfaceId, version)` — **roll back** by publishing an
   older version number; the files are already stored, so this is instant and
   cannot leave the app broken
-- `update_vibe_app(appId, ...)` — change the app's name, icon, colour or
+- `update_interface(interfaceId, ...)` — change the app's name, icon, colour or
   description. Partial: omitted fields keep their current value. This is
   listing metadata only; it cannot change the page's design, which takes a new
   version.
