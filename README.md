@@ -83,6 +83,12 @@ form does. It uses only the access the form's link gives — nothing more.
 - **Internal forms** are for members: only signed-in members who may use the
   form can open it, and the records are created by the member who sends it.
 
+The assistant asks at most three questions about the look: classic (all
+fields on one page) or conversational (one question per screen), your brand or
+a theme it picks, and a shared link or an embed. It shows you a preview of the
+real page in the chat (where the chat can show one), in a fixed light theme
+unless you ask for dark, and you change what you like from there.
+
 One page serves both, so a form can switch between internal and external at
 any time. The page is tried on a test form first, never on your real form, and
 goes on the real form only after you say yes. You always share the form's own
@@ -130,7 +136,9 @@ skills/workiom-vibe-apps/
 skills/workiom-vibe-forms/
 ├── SKILL.md                    the steps for a form page
 ├── references/                 the form's calls, values, design, rights and tools
-└── assets/page-template/       the form kit (form-kit.js, minified), its page and a plain style
+├── assets/page-template/       classic page: the form kit (form-kit.js, minified), mount() and a plain style
+├── assets/conversational-template/  one question per screen on the kit's headless API
+└── scripts/form-preview.py     a one-file preview of a page with the form's real data, every call stubbed
 src/form-kit.js                 the form kit's readable source; rebuild the minified copy
                                 with the esbuild command in its header after a change
 ```

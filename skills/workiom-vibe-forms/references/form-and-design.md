@@ -122,10 +122,26 @@ For example:
 | Sign in again | Your sign-in ended. Sign in again in another tab, then send. | انتهت جلستك. سجّل الدخول مرة أخرى في علامة تبويب أخرى، ثم أرسل. | Oturumunuz sona erdi. Başka bir sekmede yeniden giriş yapın, sonra gönderin. |
 | Form changed | This form changed: reload the page. | تغيّر هذا النموذج: أعد تحميل الصفحة. | Bu form değişti: sayfayı yeniden yükleyin. |
 
+### Defaults you choose
+
+Ask at most three questions about the look (SKILL.md, step 2): the style, the brand, and link or embed. Decide the
+rest yourself and list it in one line with the preview:
+
+| What | Default |
+|---|---|
+| Style | Classic (all fields on one page), unless the user picks conversational. |
+| Theme | Light, fixed: `<html data-theme="light">`. Never switch on the visitor's device. `dark` only when the user asks; `auto` (follow the device) only when the user asks. |
+| Accent, cover, logo | The form's own `color`, cover and logo, unless the brand answer gives others. |
+| Fields | Each drawn by its type. |
+| Texts | The Send button's and the success texts, written by you in `en`, `ar` and `tr`. |
+| Extras | A progress bar and a review step only in the conversational style. |
+| "Pick a theme for this form" | Light, an accent that suits the form's purpose, and the form's own cover and logo. |
+
 ### Brand
 
 - Use the form's `color` as the accent, unless the user asked for their own colour.
 - Then the user's colour wins.
+- A brand from a website or a logo: take the accent from it, and say which colour you took.
 - Show the cover and logo only on external pages that are not embedded.
 - Bundle the fonts.
 
@@ -137,7 +153,7 @@ For example:
 
 ### Accessibility
 
-- Label every input (`<label for>`).
+- Label every input (`<label for>`, or `aria-labelledby` on the question's heading when one question fills the screen).
 - Keep the keyboard order the same as the form's order.
 - Keep the focus visible.
 

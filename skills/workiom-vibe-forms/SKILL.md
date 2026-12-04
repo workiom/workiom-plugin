@@ -25,11 +25,11 @@ The page uses the same calls as the web form.
 Follow the steps in order. Do not skip a step.
 
 ```
-1. Ask       which form, and what the user wants
-2. Read      MCP: the form, its list, its page if it has one
-3. Build     copy assets/page-template, set the kit's options, style it
+1. Ask       which form, and the workspace address
+2. Read      MCP: the form, its list, its page if it has one; then at most 3 questions on the look
+3. Build     copy the classic or conversational template, set its options, style it
 4. Pack      vibe-pack.py --form, then the checks by hand
-5. Try       on a test form, never on the real form
+5. Try       a preview in the chat, then on a test form, never on the real form
 6. Publish   on the real form, after the user's yes
 7. Share     the form's own link
 8. Change    later: a new page version, update the form, disable, enable, delete
@@ -96,14 +96,14 @@ The page calls only these, at `window.__WORKIOM_API_BASE__` (answers and rules: 
 
 | File | Read when |
 |---|---|
-| `references/kit.md` | Step 3, always: the kit's options, its headless API, what you still do yourself, what a page may remove. |
+| `references/kit.md` | Step 3, always: the kit's options, the theme, its headless API, the conversational template, what you still do yourself, what a page may remove. |
 | `references/page-and-calls.md` | Step 3, always: the globals, the query string, internal and external, the security policy, what the page cannot do, the only calls it may make, and which `workiom-vibe-apps` rules do not apply here. |
 | `references/form-and-design.md` | Step 3, when you style the page or write its texts: the form's parts, every state's screen, language, brand, embedding. |
 | `references/fields-and-values.md` | When you draw or send fields yourself (headless API), or check the kit: which fields, their settings, "required", values per type, formulas, files and signatures. |
 | `references/starting-values-logic.md` | With the headless API, or to check the kit: starting values, link variables, default words, hidden fields, logic. |
 | `references/linked-records.md` | The form has a LinkList or Dependency field: pickers, display values, cascades, new rows. |
 | `references/sending-errors.md` | With the headless API, or to explain a refused send: the key, the errors, what changes while the page is open. |
-| `references/pack-and-try.md` | Steps 4 and 5: the packer's checks and how to read them, then trying the page on a test form. |
+| `references/pack-and-try.md` | Steps 4 and 5: the packer's checks and how to read them, the preview, then trying the page on a test form. |
 | `references/editing.md` | Step 8: a new page for a form that has one, and every other change to the form or its page. |
 | `references/mcp-and-rights.md` | Before any form, page or upload tool call, and when you tell the user who can open or manage the form. |
 
@@ -113,13 +113,9 @@ Ask only for what is missing.
 
 1. **Which form?** A name or a form link is enough.
    - No form yet: which list, which fields, internal or external.
-2. **What should the page look like and do?** Layout, texts, languages.
-3. **Custom texts**, such as the Send button's: ask for them in `en`, `ar` and `tr`, or show your translation.
-4. **The workspace address**: the address the user opens Workiom at.
+2. **The workspace address**: the address the user opens Workiom at.
    - It is `https://<workspace>.workiom.com`, or a custom domain. Steps 5 and 7 need it.
    - Read it from the form link when the user gave one. Otherwise ask. No tool returns it.
-
-The accent colour and the signature font come after step 2: they depend on the form.
 
 Tell the user three things before the work starts:
 
@@ -158,54 +154,63 @@ Check:
 
 No form yet: create it with `create_form(listId, name, …)` (`references/mcp-and-rights.md`, "Create a form"). Then read it with `get_form`.
 
-Now ask what the form decides:
+Now ask about the look: **at most three questions, never more, in one short message after reading the form, each
+with a proposed answer.** Skip any the user already answered. If the request already says enough, ask nothing and
+go to the preview (step 5).
 
-- **The accent colour.** Tell the user the form's own `color`. Keep it, or use their own colour? Their own colour wins.
-  - The accent does not colour the cover. The cover uses the form's `backgroundColor` and `backgroundImage`.
-  - A different cover means changing the form (step 8, `update_form`). Ask if the user means that too.
-- **Images**, when the user wants a new logo, cover or section image: they upload through the connector
-  (`references/mcp-and-rights.md`, "Images") and are set with `update_form`, after the user's yes.
-- **A script font**, only when the form has a Signature field and the user wants typed signatures.
-  - The user gives a font file they may use. Without one, signatures are drawn only.
+1. **Style**: classic (all fields on one page) or conversational (one question per screen)? Proposed: classic.
+2. **Look**: match your brand (a colour, logo or website), or let me pick a theme that suits this form?
+3. **Where it's used**: shared as a link, or embedded in a website? (Step 5 tries it, step 7 shares it that way.)
+
+Decide the rest yourself, without asking (`references/form-and-design.md`, "Defaults you choose"):
+
+- A fixed light theme. Dark only if the user asks; following the visitor's device only if the user asks.
+- The form's own accent (`color`), cover and logo, unless the brand answer says otherwise.
+- Each field drawn by its type; the Send button and success texts written by you in `en`, `ar` and `tr`.
+- A progress bar and a review step only in the conversational style.
+
+Two things still need the user:
+
+- **New images** (logo, cover, section image) or any upload: through the connector, set with `update_form` after a
+  clear yes (`references/mcp-and-rights.md`, "Images"). A different cover is a change to the form.
+- **A script font**, only when the form has a Signature field and the user wants typed signatures: a font file the
+  user may use. Without one, signatures are drawn only.
 
 ## Step 3: Build the page
 
-Build by configuring the kit, not by changing it. For a design the options and `style.css` cannot give, use the
-kit's headless API (`references/kit.md`, "The headless API").
+Build by configuring a template, not by changing the kit. Pick the template by the style answer:
 
-1. **Copy** `assets/page-template/` into a working folder named after the live page's slug.
+| Style | Start from |
+|---|---|
+| Classic | `assets/page-template/`: the kit's `mount()` with its options. |
+| Conversational | `assets/conversational-template/`: one question per screen on the kit's headless API (`references/kit.md`, "The conversational template"). It draws no Signature field and no new linked rows: for a form with those, use classic, or tell the user. |
+| Neither | A fully custom page on the headless API (`references/kit.md`), only when the user asks for something neither template covers. |
+
+1. **Copy** the template into a working folder named after the live page's slug.
    - A form that already has a page: the slug is its `interfaceId`.
    - A form with no page: choose the slug the real form's page will get.
    - The slug: `^[a-z0-9][a-z0-9-]{0,63}$`. Lower case. Unique in the workspace, app pages included.
    - Not `studio`, `_api`, `_preview`, `_health` or `admin`.
    - The test page of step 5 gets a slug of its own, for example `<slug>-test`. The folder keeps its name.
-2. **Set the kit's options** in `index.html`, in the `mount()` call (`references/kit.md`). With the headless API,
-   the page draws the form instead; the kit still loads, checks and sends it.
+2. **Set the options** in `index.html`: in the `mount()` call (classic), or in `ConversationalForm.start(root, {…})`
+   (conversational: `accent`, `sendText` and `title` only). With the headless API the page draws the form; the kit
+   still loads, checks and sends it. **The theme** is `<html data-theme="light">` in `index.html`: `dark`, or `auto`
+   (follows the visitor's device), only when the user asks.
 
    | Option | Use |
    |---|---|
    | `accent` | The user's own colour. It wins over the form's `color`. Leave it out to follow the form. It does not colour the cover. |
    | `sendText` | The Send button's text: one string, or `{ en, ar, tr }`. |
    | `signatureFont` | The relative path of a bundled font file. It turns on typed signatures. Without it: Draw only. |
-   | `title` | Replaces the form's name in the heading and the tab title. |
-
-   ```html
-   <script>
-     WorkiomFormKit.mount(document.getElementById('app'), {
-       accent: '#8557ea',
-       sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' },
-       signatureFont: 'fonts/signature.woff2'
-     });
-   </script>
-   ```
+   | `title` | Replaces the form's name in the heading and the tab title. Examples of both calls: `references/kit.md`. |
 3. **Style the page** in `style.css` and in the page around `<main id="app">` (`references/form-and-design.md`).
    - Never add `!important` to set the accent. Use the `accent` option.
 4. **Never edit the kit's code** (`form-kit.js`), and never read or print it: copy it. Its API is in `references/kit.md`.
    - Keep the kit's test hooks. They are harmless and they help the checks of step 5.
    - The one exception: remove the hooks when the user asks for a clean page
      (`references/kit.md`, "What a published page may remove").
-   - If the user asks for something the options and `style.css` cannot do, use the headless API. Do not patch the
-     kit, and do not copy its code into the page. If the headless API cannot do it either, tell the user.
+   - If the options and `style.css` cannot do what the user asks, use the headless API. Never patch the kit or copy
+     its code into the page. If the headless API cannot do it either, tell the user.
 5. **Check** 320 px width and 44 px touch targets after you change `style.css`.
 6. **Check** everything you changed or added against the references (table above).
 
@@ -245,13 +250,17 @@ PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pac
 `<skill dir>` is the folder that holds this SKILL.md. `--out` keeps the files map out of the conversation: read the
 file only when you build the tool call. Fix every FAIL, and treat every WARN as a FAIL unless
 `references/pack-and-try.md` lists it as reviewed. Never send a bundle the packer refused, or a cut map. Then check
-by hand the rules most often broken (step 3), for anything you added. Never publish the preview build of step 5.
+by hand the rules most often broken (step 3), for anything you added. Never pack or publish the preview of step 5.
 
 ## Step 5: Try the page on a test form
 
 Never try a page on the real form. Follow `references/pack-and-try.md`, "Step 5: Try the page on a test form":
 
-1. Preview first, when the session can show one: stub the two globals and `GetByToken`; never pack or publish it.
+1. **Preview first**, wherever the session can show an HTML artifact (claude.ai and others): the real page, built
+   from the folder with the form's real data by `scripts/form-preview.py` (`references/pack-and-try.md`, "The
+   preview"). It never calls Workiom and never sends. Never pack or publish it. With it, list the defaults you
+   chose in one line, for example: "Light theme, purple accent from your form, Send button reads 'Send request':
+   want anything changed?" The user tweaks by reacting to the preview; nothing goes live without a clear yes.
 2. Make a test form on the same list with `create_form`: the real form's `sections` and settings, a name of its own,
    and never the real form's image ids (fresh uploads, or no images and say so).
 3. `create_interface` with the test form's `formId` and a test slug of its own (`<slug>-test`): a draft. Then
