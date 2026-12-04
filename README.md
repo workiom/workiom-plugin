@@ -90,7 +90,9 @@ real page in the chat (where the chat can show one), in a fixed light theme
 unless you ask for dark, and you change what you like from there.
 
 One page serves both, so a form can switch between internal and external at
-any time. The page is tried on a test form first, never on your real form, and
+any time. An internal form opened inside Workiom shows its page as part of the
+app (no frame), in Workiom's light or dark; an external form shows the page on
+its own at its link or in the embed code. The page is tried on a test form first, never on your real form, and
 goes on the real form only after you say yes. You always share the form's own
 link. Until the web app's form-link redirect ships, that link still shows the
 normal form; the assistant tells you where to try the page meanwhile.
@@ -136,7 +138,8 @@ skills/workiom-vibe-apps/
 skills/workiom-vibe-forms/
 ├── SKILL.md                    the steps for a form page
 ├── references/                 the form's calls, values, design, rights and tools
-├── assets/page-template/       classic page: the form kit (form-kit.js, minified), mount() and a plain style
+├── assets/page-template/       classic page: the form kit (form-kit.js, minified), app.js calling
+│                               its mount(), mount.js (how Workiom draws it in) and a plain style
 ├── assets/conversational-template/  one question per screen on the kit's headless API
 └── scripts/form-preview.py     a one-file preview of a page with the form's real data, every call stubbed
 src/form-kit.js                 the form kit's readable source; rebuild the minified copy

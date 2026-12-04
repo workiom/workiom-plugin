@@ -38,6 +38,11 @@ PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pac
 | Calls outside `references/page-and-calls.md` | WARN: remove them. External pages cannot reach them; internal pages would bypass the form. |
 | `document.cookie`, storage, geolocation | WARN, review: allowed only in the internal branch |
 | `form-kit.js` differs from the shipped kit | WARN: put the shipped kit back, unless the user asked for a clean page |
+| No `mount.js` exporting `mount()` and `unmount()`, no `app.js` setting its global and `create()`, a script of `index.html` that `mount.js` does not import | refuse (FAIL): copy the template's files (`references/mount.md`) |
+| An `html …` or `body …` CSS selector `mount.js` would not rewrite | refuse (FAIL): `references/mount.md`, "style.css" |
+| `mount.js` differs from the template's | WARN: copy it verbatim (only extra imports are fine) |
+| `document.querySelector`, `getElementById`, `activeElement`, key listeners on `document` or `window` | WARN: use `root` (`references/mount.md`) |
+| `@font-face` | WARN, review: the page shows Workiom's fonts when mounted |
 | Markdown shown as sanitized HTML | allow |
 
 It does not flag these. They load nothing and open no dialog:

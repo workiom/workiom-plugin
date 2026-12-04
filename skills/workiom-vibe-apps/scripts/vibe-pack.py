@@ -29,6 +29,11 @@ Workiom API included), one HTML page, no <form action>, no window.open, no alert
 confirm / prompt. It warns, without failing, on cookies, storage and geolocation (allowed
 only in the internal branch) and on API paths outside the form's own calls. The form kit,
 when unchanged from the one the workiom-vibe-forms skill ships, is not warned about.
+It also checks the mount contract (references/mount.md): Workiom draws an internal form's page
+into the app through mount.js, so every form page needs mount.js exporting mount() and
+unmount(), an app.js that sets the global mount.js creates the page from, every script of
+index.html imported by mount.js, and style.css page-level selectors only in the forms
+mount.js rewrites (:root, html, body, body).
 
 The checks read the source text. They do not catch an outside address built at run time
 (a fetch, an img.src or a concatenated path); the server's CSP blocks those.
@@ -196,6 +201,90 @@ SHIPPED_KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..
                            "workiom-vibe-forms", "assets", "page-template", "form-kit.js")
 
 
+SHIPPED_MOUNT = os.path.join(os.path.dirname(SHIPPED_KIT), "mount.js")
+
+MOUNT_EXPORT_RE = re.compile(r'\bexport\s+(?:async\s+)?function\s+mount\s*\(')
+UNMOUNT_EXPORT_RE = re.compile(r'\bexport\s+(?:async\s+)?function\s+unmount\s*\(')
+MOUNT_GLOBAL_RE = re.compile(r'\bconst\s+GLOBAL\s*=\s*["\']([A-Za-z_$][A-Za-z0-9_$]*)["\']')
+MOUNT_IMPORT_RE = re.compile(r'\bimport\s*\(\s*["\']\./([^"\'?]+)')
+PAGE_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']([^"\'?#]+)', re.I)
+CSS_COMMENT_RE = re.compile(r'/\*.*?\*/', re.S)
+DOC_LOOKUP_RE = re.compile(r'\bdocument\.(?:getElementById|querySelector(?:All)?|activeElement)\b|'
+                           r'\b(?:document|window)\.addEventListener\s*\(\s*["\']key')
+
+
+def css_page_selector_problems(css):
+    """Selectors on html or body that mount.js would not rewrite onto the wrapper: (line, prelude)."""
+    text = CSS_COMMENT_RE.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), css)
+    for m in re.finditer(r'([^{};]+)\{', text):
+        prelude = m.group(1).strip()
+        if not prelude or prelude.startswith("@") or re.match(r'^(?:from|to|\d+%)', prelude):
+            continue
+        norm = re.sub(r'\s+', ' ', prelude)
+        if norm in ("body", "html, body"):
+            # mount.js rewrites `body {` only at the start of a line
+            if norm == "body" and not re.search(r'(?:^|\n)\s*$', text[:m.start(1) + len(m.group(1)) - len(m.group(1).lstrip())]):
+                yield text.count("\n", 0, m.start(1)) + 1, norm
+            continue
+        for sel in (x.strip() for x in norm.split(",")):
+            if re.match(r'^(?:html|body)\b', sel):
+                yield text.count("\n", 0, m.start(1)) + 1, norm
+                break
+
+
+def validate_form_mount(texts, paths):
+    """The mount contract of a form page. Returns (errors, warnings)."""
+    errors, warnings = [], []
+    for required in ("mount.js", "app.js", "style.css"):
+        if required not in paths:
+            errors.append(f"{required} missing — a form page needs index.html, style.css, form-kit.js, app.js and "
+                          "mount.js (Workiom mounts internal forms through mount.js; copy it from the template)")
+    mount = texts.get("mount.js")
+    app = texts.get("app.js")
+    if mount is not None:
+        if not MOUNT_EXPORT_RE.search(mount):
+            errors.append("[mount.js] does not export mount() — Workiom calls mount(root, ctx); copy the template's mount.js")
+        if not UNMOUNT_EXPORT_RE.search(mount):
+            errors.append("[mount.js] does not export unmount() — Workiom calls it to take the form down; copy the template's mount.js")
+        g = MOUNT_GLOBAL_RE.search(mount)
+        if not g:
+            errors.append("[mount.js] no `const GLOBAL = \"WorkiomFormPage\"` — copy the template's mount.js")
+        elif app is not None and not re.search(r'\b(?:global|globalThis|window)\s*\.\s*' + re.escape(g.group(1)) + r'\s*=', app):
+            errors.append(f"[app.js] does not set global.{g.group(1)}, the global mount.js creates the page from")
+        imported = set(MOUNT_IMPORT_RE.findall(mount))
+        for src in PAGE_SCRIPT_RE.findall(texts.get("index.html", "")):
+            if re.match(r'^(?:[a-z]+:|//|/)', src, re.I):
+                continue
+            if src not in imported:
+                errors.append(f"[mount.js] does not import ./{src}, which index.html loads — import every script of "
+                              "index.html, in the same order")
+        try:
+            with open(SHIPPED_MOUNT, "rb") as f:
+                shipped = f.read().decode("utf-8")
+        except OSError:
+            shipped = None
+        if shipped is not None and kit_digest(mount.encode("utf-8")) != kit_digest(shipped.encode("utf-8")):
+            warnings.append("[mount.js] differs from the template's — copy it verbatim (only adding imports for "
+                            "the page's extra scripts)")
+    if app is not None and "mount.js" in paths and not re.search(r'\bfunction\s+create\s*\(', app):
+        errors.append("[app.js] has no create(root, env) factory — mount.js has nothing to call")
+    for path, text in texts.items():
+        if ext_of(path) == "js" and path.split("/")[-1] not in ("form-kit.js", "mount.js"):
+            for m in DOC_LOOKUP_RE.finditer(text):
+                line = text.count("\n", 0, m.start()) + 1
+                warnings.append(f"[{path}]:{line} {m.group(0)} — when Workiom mounts the page, look things up and "
+                                "listen through `root`, never the document")
+        if ext_of(path) == "css":
+            for line, prelude in css_page_selector_problems(text):
+                errors.append(f"[{path}]:{line} '{prelude}' — page-level selectors only as :root, "
+                              ":root[data-theme=…], `html, body` or `body` (at the start of a line); mount.js "
+                              "rewrites exactly these onto the wrapper, so this rule would be lost when mounted")
+            if "@font-face" in text:
+                warnings.append(f"[{path}] @font-face — dropped when Workiom mounts the page (a shadow root "
+                                "ignores it): the page then shows Workiom's fonts")
+    return errors, warnings
+
+
 def kit_digest(data):
     """Line endings and trailing whitespace do not count: a copied kit stays the same kit."""
     text = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
@@ -300,6 +389,18 @@ def validate_entries(entries, form=False):
 
     if total > MAX_TOTAL:
         errors.append(f"bundle total {total:,} bytes exceeds max {MAX_TOTAL:,}")
+
+    if form:
+        texts = {}
+        for path, data in entries:
+            if ext_of(path) in TEXT_EXT:
+                try:
+                    texts[path] = data.decode("utf-8")
+                except UnicodeDecodeError:
+                    pass  # already reported
+        e2, w2 = validate_form_mount(texts, set(paths))
+        errors.extend(e2)
+        warnings.extend(w2)
 
     return errors, warnings
 

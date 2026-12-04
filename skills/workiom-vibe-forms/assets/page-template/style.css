@@ -73,9 +73,10 @@ button.link { min-width: 44px; border: 0; background: none; color: var(--link); 
 .md ul, .md ol { margin: 0 0 8px; padding-inline-start: 22px; }
 .md > :last-child { margin-bottom: 0; }
 
-/* Embedded in the form's 720x920 frame: no outer padding, a short top. */
-html.embedded body { background: var(--card); }
-html.embedded main { max-width: none; margin: 0; padding: 8px 12px; border-radius: 0; box-shadow: none; }
+/* Embedded in the form's 720x920 frame: no outer padding, a short top. ("embedded" is on <html>, or on the wrapper
+   when Workiom draws the page in: only class selectors here, never html.) */
+.embedded body, .vibe-root.embedded { background: var(--card); }
+.embedded main { max-width: none; margin: 0; padding: 8px 12px; border-radius: 0; box-shadow: none; }
 
 /* Phones: one column, readable from 320 px wide. */
 @media (max-width: 600px) {

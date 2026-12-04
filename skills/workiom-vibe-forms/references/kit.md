@@ -6,9 +6,11 @@ Read at step 3, before you touch the page: how to configure the kit, its headles
 
 | File | What it is |
 |---|---|
-| `index.html` | The page. It loads `style.css` and `form-kit.js`, then mounts the kit. |
+| `index.html` | The page's markup. It loads `style.css`, `form-kit.js` and `app.js`. |
+| `app.js` | Calls the kit's `mount()` with the page's `OPTIONS`, as a `create(root, env)` factory. |
 | `form-kit.js` | The kit, minified. It draws any form from `GetByToken` and sends it, by the rules in `references/`. |
-| `style.css` | A plain look. Change it freely. |
+| `mount.js` | How Workiom draws an internal form's page into the app (`references/mount.md`). Copy it verbatim. |
+| `style.css` | A plain look. Change it freely, within `references/mount.md`, "style.css". |
 
 Start a classic page (all fields on one page) from it. A conversational page (one question per screen) starts
 from `assets/conversational-template/` (below, "The conversational template").
@@ -28,19 +30,17 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 
 ## How to use it
 
-```html
-<main id="app"></main>
-<script src="form-kit.js"></script>
-<script>
-  WorkiomFormKit.mount(document.getElementById('app'), {
-    accent: '#8557ea',
-    sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' },
-    signatureFont: 'fonts/signature.woff2'
-  });
-</script>
+Set the options in `app.js`, never in `index.html` (Workiom leaves `index.html`'s scripts out when it mounts the page):
+
+```js
+var OPTIONS = {
+  accent: '#8557ea',
+  sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' },
+  signatureFont: 'fonts/signature.woff2'
+};
 ```
 
-`WorkiomFormKit.mount(root, options)` draws the form inside `root`. Every option is optional.
+`app.js` passes them to `mount(root, options)`, which draws the form inside `root`. Every option is optional.
 
 | Option | What it does | Without it |
 |---|---|---|
@@ -49,7 +49,8 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 | `sendText` | The Send button's text: one string, or `{ en, ar, tr }` picked by the page's language (else English). | The kit's own "Send". |
 | `signatureFont` | A font file bundled with the page, by relative path. It turns on Type mode for signatures. | Signatures are Draw only. |
 
-- The kit reads `window.__WORKIOM_API_BASE__`, `window.__WORKIOM_FORM__` and the query string by itself.
+- On its own, the kit reads `window.__WORKIOM_API_BASE__`, `window.__WORKIOM_FORM__` and the query string by itself.
+  Mounted in Workiom, it reads all of it from Workiom's `ctx` instead (`app.js` hands it over: `WorkiomFormKit.host(env)`).
 - All paths are relative: `style.css`, `form-kit.js`, `fonts/signature.woff2`.
 
 ## How to change the look
@@ -57,7 +58,8 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 - **The theme** is fixed light by default: `<html data-theme="light">` in `index.html`. The page does not follow
   the visitor's device. Set `dark` only when the user asks for a dark page, and `auto` (dark when the visitor's
   device is) only when the user asks for that. Both templates' `style.css` keep every colour in variables, with a
-  `[data-theme="dark"]` block; a new colour you add needs its dark value there too.
+  `[data-theme="dark"]` block; a new colour you add needs its dark value there too. Mounted in Workiom (internal
+  forms), the page follows Workiom's light or dark instead, so the dark block must always be complete.
 - Use the options above.
 - Use `style.css`: colours, spacing, type. The accent is the variable `--brand`.
 - Use the page around `<main id="app">`: your own header, footer or background.
@@ -67,7 +69,8 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 ## The signature font
 
 - With `signatureFont`, the start mode is the form's `format`, else the list field's, else Type. The visitor may switch.
-- The kit shows the font on the page through `@font-face`, from the bundled file.
+- The kit shows the font on the page through `@font-face`, from the bundled file (mounted in Workiom: as a font of
+  Workiom's page, removed again with the mount).
 - The kit embeds the font in the uploaded SVG as a `data:` URL. So the signature looks the same wherever it is shown.
 - The font must cover the names' scripts, Arabic too.
 - Put the file in the bundle as `woff2` or `woff`. The bundle allows only those font types.
@@ -80,7 +83,9 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 
 - Language: `lang` (`en`, `ar`, `tr`; any other value is English). Without it, the member's cookie on internal
   pages and the browser's language on external pages.
-- It sets `<html lang>` and `dir` (`rtl` for Arabic). Email, website and phone inputs stay left to right.
+- Mounted in Workiom: `ctx.params`' `lang`, else `ctx.lang`, else the member's cookie, else the browser's.
+- It sets `<html lang>` and `dir` (`rtl` for Arabic; the wrapper's, when mounted). Email, website and phone inputs
+  stay left to right.
 - It carries every text of its own in `en`, `ar` and `tr`.
 - `embedded=true`: adds the class `embedded` to `<html>`. `style.css` then drops the outer padding. No cover, no logo.
 - `?e=` before the visitor's today: the closed and expired texts. The form is not loaded.
@@ -88,7 +93,8 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 **Calls** (`page-and-calls.md`)
 
 - Only the form's calls. `Accept-Language` is the page's language.
-- Internal pages: the bearer from `Abp.AuthToken`, read before every call. External pages: no sign-in.
+- Internal pages: the bearer from `Abp.AuthToken`, read before every call; mounted, Workiom's `ctx.headers()`, and
+  `ctx.onAuthExpired()` once when the sign-in ended. External pages: no sign-in.
 - `GetByToken` once per page load. `isMobile=false` on every picker call.
 
 **The form** (`form-and-design.md`)
@@ -165,28 +171,30 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 
 ## The headless API
 
-For a page that draws its own controls. The page loads `form-kit.js` and calls `WorkiomFormKit.create(options)`
-instead of `mount()`. Use one or the other on a page, never both. The controller draws nothing; the page draws every state of
+For a page that draws its own controls. The page's `app.js` calls `create(options)` instead of `mount()`, on the
+kit `app.js` picked (`WorkiomFormKit` on its own, `WorkiomFormKit.host(env)` mounted: see the conversational
+template's `app.js`). Use one or the other on a page, never both. The controller draws nothing; the page draws every state of
 `form-and-design.md` itself, and keeps every rule there (texts in three languages, `role="alert"`, never show emails or
 ids, 320 px, 44 px).
 
-```html
-<main id="app"></main>
-<script src="form-kit.js"></script>
-<script>
-  const form = WorkiomFormKit.create({ onChange: ids => redraw(ids) });
-  form.load().then(res => {
-    if (res.state !== 'READY') { /* draw the closed (res.expired) or not available screen */ return; }
-    for (const section of res.sections) { /* draw section.title, then each visible field of section.fields */ }
-  });
-</script>
+```js
+// inside app.js's create(root, env)
+const Kit = env ? WorkiomFormKit.host(env) : WorkiomFormKit;
+const form = Kit.create({ onChange: ids => redraw(ids) });
+form.load().then(res => {
+  if (!alive) return; // taken down while loading
+  if (res.state !== 'READY') { /* draw the closed (res.expired) or not available screen */ return; }
+  for (const section of res.sections) { /* draw section.title, then each visible field of section.fields */ }
+});
+// destroy(): alive = false; if (Kit.destroy) Kit.destroy();
 ```
 
 **On `WorkiomFormKit`, for both ways:**
 
 | Name | What it is |
 |---|---|
-| `context` | `{ apiBase, token, isPrivate, lang, embedded }`: the globals and the query string, read once. Branch on `isPrivate` here. |
+| `context` | `{ apiBase, token, isPrivate, lang, embedded, inHost }`: the globals and the query string (or Workiom's `ctx`), read once. Branch on `isPrivate` here. |
+| `host(env)` | `WorkiomFormKit` only: a kit of its own for one mount in Workiom, with the same names plus `destroy()`. `app.js` calls it with the `env` `mount.js` gives. |
 | `types` | The `dataType` numbers by name: `TEXT`, `NUMBER`, … `SIGNATURE` (`fields-and-values.md`). |
 | `call(method, path, body, headers, signal)` | One of the form's calls (`page-and-calls.md`) with `Accept-Language` and, on internal pages, the bearer read before the call. Resolves with `result`; throws an `Error` with `kind` (`network` or `server`), `status` and `error` when the answer is not `success`. |
 | `upload(file)` | Uploads one file (the right call for the kind of page). Resolves with the value item `{ _id, fileName, contentType }`, or null for an empty file. |
@@ -263,21 +271,21 @@ headless API: `app.js` draws, and the kit loads, keeps the values, runs logic an
 
 | File | What it is |
 |---|---|
-| `index.html` | The page. It loads `style.css`, `form-kit.js` and `app.js`, then calls `ConversationalForm.start()`. |
-| `app.js` | The screens: welcome, one question each, review, success. Change its texts and look freely; keep its kit calls. |
-| `style.css` | Its look, with the same theme mechanism. |
+| `index.html` | The page's markup. It loads `style.css`, `form-kit.js` and `app.js`. |
+| `app.js` | The screens: welcome, one question each, review, success, as a `create(root, env)` factory. Change its texts and look freely; keep its kit calls and its mount rules (`references/mount.md`). |
+| `style.css` | Its look, with the same theme mechanism, and the rules that keep its fixed parts inside Workiom when mounted. |
 | `form-kit.js` | The same shipped kit. Never edit or read it. |
+| `mount.js` | The same as the classic template's. Copy it verbatim. |
 
-```html
-<script>
-  ConversationalForm.start(document.getElementById('app'), {
-    accent: '#8557ea',
-    sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' }
-  });
-</script>
+```js
+// app.js
+var OPTIONS = {
+  accent: '#8557ea',
+  sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' }
+};
 ```
 
-- **Options:** `accent` (wins over the form's `color`), `sendText` (a string or `{ en, ar, tr }`), `title`. All
+- **Options**, in `app.js`'s `OPTIONS`: `accent` (wins over the form's `color`), `sendText` (a string or `{ en, ar, tr }`), `title`. All
   optional. There is no `signatureFont`.
 - **What it has:** a welcome screen with the cover and logo (external pages that are not embedded) and the
   question count; a progress bar; Enter for OK, the arrow keys for back and next, letter keys for options and
@@ -304,7 +312,8 @@ headless API: `app.js` draws, and the kit loads, keeps the values, runs logic an
 
 ## What you must still do yourself
 
-- **Set the options** the user's wishes need: `accent`, `sendText` in three languages, `title`, and the theme.
+- **Set the options** the user's wishes need, in `app.js`: `accent`, `sendText` in three languages, `title`; and
+  the theme in `index.html`.
 - **Bundle a script font** if the user wants typed signatures, and name it in `signatureFont`. Otherwise do nothing.
 - **Check 320 px width and 44 px touch targets** after you change `style.css`.
 - **Apply the user's design** in `style.css`. The kit's look is only a start.
@@ -331,12 +340,12 @@ When you pack (SKILL.md, step 4) with `--form`, expect these:
 
 The kit carries hooks for a browser simulation:
 
-- `window.__kit`: the kit's state, open to the console.
+- `window.__kit`: the kit's state, open to the console. The page on its own only: never when mounted in Workiom.
 - `kit.log`, `kit.sent`, `kit.savedId`.
 - `kit.skipClientChecks`: skips the page's checks.
 - `kit.submit(body)`: sends a body as given.
 - `kit.payload`, `kit.call`, `kit.upload`, `kit.check`, `kit.field(name)`.
-- `<html data-state>`: `LOADING`, `READY`, `CLOSED`, `UNAVAILABLE` or `SUBMITTED`.
+- `<html data-state>` (the wrapper's `data-state` when mounted): `LOADING`, `READY`, `CLOSED`, `UNAVAILABLE` or `SUBMITTED`.
 - `data-field-id`, `data-name`, `data-temp-id`, `data-column` and `data-id` on fields, rows, cells and results.
 
 ## What a published page may remove
@@ -344,9 +353,10 @@ The kit carries hooks for a browser simulation:
 Keep the hooks. They are harmless, and they help the checks.
 Remove them only when the user asks for a clean page. This is the only change to `form-kit.js` that is allowed.
 
-- The line `window.__kit = kit;`. That alone closes the console's way to the hooks.
-  - In the shipped, minified kit it reads `window.__kit=` and a one-letter name, then `;`. Remove exactly that
-    statement, for example with `sed 's/window\.__kit=[A-Za-z_$][A-Za-z0-9_$]*;//'`, without reading the file.
+- The assignment `window.__kit = state;`. That alone closes the console's way to the hooks.
+  - In the shipped, minified kit it reads `window.__kit=` and a one-letter name. Turn exactly that into `void `,
+    for example with `sed 's/window\.__kit=/void /'`, without reading the file. The code stays valid wherever the
+    minifier put it.
     The packer then warns that the kit differs; that is expected for a clean page.
 - The rest below needs the readable source and a rebuild; leave it to the plugin's maintainers.
 - The other hooks, each with the lines that write it: `kit.log.push(...)`, `kit.sent = ...`, `kit.savedId = ...`,

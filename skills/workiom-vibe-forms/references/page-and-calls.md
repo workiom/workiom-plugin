@@ -8,6 +8,10 @@ The page replaces the form's screen and nothing else.
 The form keeps its list, fields, settings and rights.
 The page uses the same calls as the web form.
 
+It runs in two ways, from the same files: on its own at the form's link (external forms, the embed code), and
+drawn into Workiom through its `mount.js` (internal forms opened in the app, `references/mount.md`). Mounted, the
+values below come from Workiom's `ctx`, not from the globals, the query string or the cookie; the kit reads both.
+
 ### What the server sets
 
 Before the page's scripts run, the server sets two globals:
@@ -49,12 +53,14 @@ Read it from `location.search`.
 - Read the `Abp.AuthToken` cookie before every call.
 - Send it as `Authorization: Bearer <token>`. Send only that.
 - Reading it each time picks up a new sign-in made in another tab.
+- Mounted in Workiom: send `ctx.headers()` instead, and call `ctx.onAuthExpired()` once on a 401 that means "sign
+  in" (not `FormIsDisabled`). The kit does both.
 
 ### One page serves both
 
 - A form can be switched between internal and external at any time.
 - The server picks the kind on every request.
-- Branch on `__WORKIOM_FORM__.isPrivate` while the page runs.
+- Branch on `isPrivate` while the page runs: the kit's `context.isPrivate` (the global on its own, `ctx.form` mounted).
 - Never branch when the page is built.
 
 ### When the link opens the page
@@ -105,8 +111,8 @@ On external pages only (the sandbox):
 
 ## The calls and their answers
 
-Call the API at `window.__WORKIOM_API_BASE__`.
-`token` and `formToken` are `window.__WORKIOM_FORM__.token`.
+Call the API at `window.__WORKIOM_API_BASE__` (mounted: `ctx.apiBase()`).
+`token` and `formToken` are `window.__WORKIOM_FORM__.token` (mounted: `ctx.form.token`).
 
 ### The calls
 
@@ -180,7 +186,7 @@ That skill teaches signed-in app pages. For a form page these rules do not hold:
 - **Drafts for experiments.** A draft form page is never served. Use a test form.
 - **Preview stubs.** Stub the two globals and `GetByToken`, not the record calls.
 - **Security policy.** Use the policy in `references/page-and-calls.md`.
-- **`apiBase()` lookup.** The server sets `window.__WORKIOM_API_BASE__`.
+- **`apiBase()` lookup.** The server sets `window.__WORKIOM_API_BASE__`; mounted, Workiom's `ctx.apiBase()`.
 
 These rules of that skill still hold: the bundle limits, relative paths, no outside resources, no `eval`,
 no credential fields, no API key in the page.

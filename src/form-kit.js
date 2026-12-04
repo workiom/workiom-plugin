@@ -6,10 +6,13 @@
  * - The send with an Idempotency-Key kept across retries, and the server's errors on fields, rows and cells (11).
  * Works sandboxed (external: no cookies, storage, pop-ups or dialogs) and signed in (internal: the bearer from the
  * Abp.AuthToken cookie, read before every call).
+ * Runs in two places, from the same files: the page on its own (index.html; pageEnv) and drawn into Workiom by the
+ * page's mount.js (internal forms; hostEnv: the host's ctx gives the token, the API host and the session headers,
+ * and is told when the sign-in ended). WorkiomFormKit.host(ctx) makes a kit for one mount; its destroy() ends it.
  *
- * Test hooks for a browser simulation (a published page does not need them): window.__kit, kit.sent, kit.savedId
- * (never show it), kit.skipClientChecks, kit.submit(body), and the page state on <html data-state>: LOADING, READY,
- * CLOSED, UNAVAILABLE or SUBMITTED.
+ * Test hooks for a browser simulation (a published page does not need them): window.__kit (the page only), kit.sent,
+ * kit.savedId (never show it), kit.skipClientChecks, kit.submit(body), and the page state on <html data-state> (the
+ * wrapper's data-state when mounted): LOADING, READY, CLOSED, UNAVAILABLE or SUBMITTED.
  *
  * Two ways to use it (one per page, never both):
  * - WorkiomFormKit.mount(root, options): the kit draws the whole form.
@@ -26,10 +29,6 @@
 (function () {
   'use strict';
 
-  const CTX = window.__WORKIOM_FORM__ || {};
-  const API = String(window.__WORKIOM_API_BASE__ || '').replace(/\/+$/, '');
-  const TOKEN = CTX.token;
-  const PRIVATE = !!CTX.isPrivate;
   const DT = {
     TEXT: 0, NUMBER: 1, DATETIME: 2, BOOLEAN: 3, SELECT: 4, LINK: 5, USER: 6, WEBSITE: 7, EMAIL: 8, FILE: 9,
     PHONE: 11, COUNT: 12, CURRENCY: 13, AUTONUMBER: 14, CHECKLIST: 15, STATUS: 16, MULTISELECT: 17, MULTIUSER: 18,
@@ -67,9 +66,6 @@
     .split(' ').map(x => [x.slice(0, 2), x.slice(2)]));
   // When a dial code is shared, a number starting with it is read as this country (unless the field's default shares it).
   const MAIN_DIAL = ['US', 'RU', 'GB', 'AU', 'IT', 'NO', 'MA', 'RE', 'FI', 'GP', 'CW'];
-
-  const query = new URLSearchParams(location.search);
-  const EMBEDDED = query.get('embedded') === 'true';
 
   const TEXTS = {
     en: {
@@ -161,23 +157,78 @@
     }
   };
 
+  /** The member's language from the Abp.Localization.CultureName cookie ("c=ar|uic=ar" form), or ''. */
+  function cultureCookie() {
+    try {
+      const m = document.cookie.match(/(?:^|; )Abp\.Localization\.CultureName=([^;]+)/);
+      let culture = m ? decodeURIComponent(m[1]) : '';
+      const parts = /(?:^|\|)uic=([^|]+)/.exec(culture) || /(?:^|\|)c=([^|]+)/.exec(culture);
+      if (parts) culture = parts[1];
+      return culture;
+    } catch (_) { return ''; /* no cookies here (sandboxed external page) */ }
+  }
+
+  /** Link variables as URLSearchParams: a query string, URLSearchParams, or a plain { name: value } object. */
+  function paramsOf(given) {
+    if (!given) return new URLSearchParams('');
+    if (typeof given === 'string' || given instanceof URLSearchParams) return new URLSearchParams(given);
+    const out = new URLSearchParams('');
+    for (const [k, v] of Object.entries(given)) if (v !== undefined && v !== null) out.set(k, String(v));
+    return out;
+  }
+
   /**
-   * The page's language: the link's ?lang= (en, ar or tr; any other value means English). Without it, internal pages
-   * follow the member's language (the Abp.Localization.CultureName cookie) and external pages the browser's.
+   * Where the kit runs. Everything the kit reads from the page or the host comes through one of these:
+   * - pageEnv(): the page on its own (index.html, also the embed code's frame): window.__WORKIOM_FORM__,
+   *   window.__WORKIOM_API_BASE__, the Abp.AuthToken cookie, the query string, <html>.
+   * - hostEnv(ctx): drawn into Workiom by mount.js (internal forms): the host's ctx, the shadow root's wrapper.
+   */
+  function pageEnv() {
+    const form = window.__WORKIOM_FORM__ || {};
+    return {
+      page: true, token: form.token, isPrivate: !!form.isPrivate, params: new URLSearchParams(location.search), lang: null,
+      apiBase: () => String(window.__WORKIOM_API_BASE__ || ''),
+      headers() {
+        const m = document.cookie.match(/(?:^|; )Abp\.AuthToken=([^;]+)/);
+        return m ? { Authorization: 'Bearer ' + decodeURIComponent(m[1]) } : {};
+      },
+      onAuthExpired() { /* the page says so in the banner; the member signs in in another tab */ },
+      top: document.documentElement, asset: path => path, setTitle: text => { document.title = text; }
+    };
+  }
+
+  function hostEnv(ctx) {
+    ctx = ctx || {};
+    const form = ctx.form || {};
+    return {
+      page: false, token: form.token, isPrivate: form.isPrivate !== false, params: paramsOf(ctx.params),
+      lang: typeof ctx.lang === 'string' ? ctx.lang : null,
+      apiBase: () => (typeof ctx.apiBase === 'function' ? ctx.apiBase() : ''),
+      headers: () => (typeof ctx.headers === 'function' ? ctx.headers() : null),
+      onAuthExpired: () => { if (typeof ctx.onAuthExpired === 'function') ctx.onAuthExpired(); },
+      top: ctx.shell || document.createElement('div'),
+      asset: path => (ctx.base ? new URL(path, ctx.base).href : path), setTitle: () => { /* the title is Workiom's */ }
+    };
+  }
+
+  /** One kit, bound to where it runs. The page has one; each mount in Workiom makes its own and destroys it. */
+  function makeKit(env) {
+  const query = env.params;
+  const EMBEDDED = query.get('embedded') === 'true';
+  const TOKEN = env.token;
+  const PRIVATE = !!env.isPrivate;
+  const top = env.top;
+
+  /**
+   * The page's language: the link's ?lang= (en, ar or tr; any other value means English). Without it, a page drawn
+   * into Workiom follows ctx.lang, then the member's language cookie; an internal page follows the member's language
+   * (the Abp.Localization.CultureName cookie), and an external page the browser's.
    */
   function pageLanguage() {
     const known = ['en', 'ar', 'tr'];
     const asked = query.get('lang');
     if (asked !== null) return known.includes(asked.toLowerCase()) ? asked.toLowerCase() : 'en';
-    let culture = '';
-    if (PRIVATE) {
-      try {
-        const m = document.cookie.match(/(?:^|; )Abp\.Localization\.CultureName=([^;]+)/);
-        if (m) culture = decodeURIComponent(m[1]);
-        const parts = /(?:^|\|)uic=([^|]+)/.exec(culture) || /(?:^|\|)c=([^|]+)/.exec(culture); // "c=ar|uic=ar" form
-        if (parts) culture = parts[1];
-      } catch (_) { /* no cookies here */ }
-    }
+    const culture = env.lang || (PRIVATE || !env.page ? cultureCookie() : '');
     const primary = (culture || navigator.language || '').toLowerCase().split(/[-_]/)[0];
     return known.includes(primary) ? primary : 'en';
   }
@@ -186,24 +237,55 @@
     .replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] !== undefined ? vars[k] : ''));
 
   const kit = { form: null, fields: [], byId: new Map(), key: null, me: null, people: new Map(), lists: new Map(), sent: null, log: [], lang: LANG };
-  window.__kit = kit;
-  const setState = word => { document.documentElement.dataset.state = word; };
+  const setState = word => { if (!kit.dead) top.dataset.state = word; };
 
   // ---------- calls ----------
 
+  // The API host: a string on the page, a promise in Workiom (ctx.apiBase()). Read once; a failed read is tried again.
+  let API = '';
+  let apiReady = null;
+  function apiBase() {
+    if (!apiReady) {
+      apiReady = Promise.resolve().then(() => env.apiBase()).then(base => (API = String(base || '').replace(/\/+$/, '')));
+      apiReady.catch(() => { apiReady = null; });
+    }
+    return apiReady;
+  }
+  if (env.page) { API = String(env.apiBase() || '').replace(/\/+$/, ''); apiReady = Promise.resolve(API); }
+
+  /** Internal forms: the session's headers (never Content-Type). null: no one is signed in (Workiom only). */
   function authHeaders() {
     if (!PRIVATE) return {};
-    const m = document.cookie.match(/(?:^|; )Abp\.AuthToken=([^;]+)/);
-    return m ? { Authorization: 'Bearer ' + decodeURIComponent(m[1]) } : {};
+    const given = env.headers();
+    if (!given) return null;
+    const out = {};
+    for (const [k, v] of Object.entries(given)) if (k.toLowerCase() !== 'content-type' && v !== null && v !== undefined) out[k] = String(v);
+    return out;
+  }
+
+  /** The sign-in ended: Workiom is told once (ctx.onAuthExpired) and signs the member in again; the answers are kept. */
+  function signedOut() {
+    if (kit.signedOut) return;
+    kit.signedOut = true;
+    try { env.onAuthExpired(); } catch (_) { /* the host's own error */ }
+  }
+
+  function refused(status, json) {
+    const err = new Error((json && json.error && json.error.message) || ('HTTP ' + status));
+    err.kind = 'server'; err.status = status; err.error = (json && json.error) || {};
+    return err;
   }
 
   async function call(method, path, body, extraHeaders, signal) {
-    const headers = Object.assign({ 'Accept-Language': LANG }, authHeaders(), extraHeaders || {});
+    const auth = authHeaders();
+    if (auth === null) { signedOut(); throw refused(401, null); }
+    const headers = Object.assign({ 'Accept-Language': LANG }, auth, extraHeaders || {});
     let payload;
     if (body instanceof FormData) payload = body;
     else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
     let res;
     try {
+      await apiBase();
       res = await fetch(API + path, { method, headers, body: payload, credentials: 'omit', signal });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
@@ -213,10 +295,12 @@
     try { json = await res.json(); } catch (_) { /* not JSON */ }
     kit.log.push({ path: path.split('?')[0], status: res.status });
     if (!res.ok || (json && json.success === false)) {
-      const err = new Error((json && json.error && json.error.message) || ('HTTP ' + res.status));
-      err.kind = 'server'; err.status = res.status; err.error = (json && json.error) || {};
+      const err = refused(res.status, json);
+      // FormIsDisabled comes with 401 on external pages and does not mean "sign in".
+      if (PRIVATE && (res.status === 401 || (json && json.unAuthorizedRequest)) && !/FormIsDisabled/.test(err.message)) signedOut();
       throw err;
     }
+    kit.signedOut = false;
     return json ? json.result : null;
   }
 
@@ -249,8 +333,12 @@
 
   /** An uploaded file's address: external pages by the form link; internal pages fetch with the bearer (an <img> cannot send it). */
   async function uploadedUrl(fileToken) {
+    await apiBase();
     if (!PRIVATE) return API + '/File/DownloadForPublicForm?' + linkQuery() + '&fileId=' + enc(fileToken);
-    const res = await fetch(API + '/File/DownloadFile?id=' + enc(fileToken), { headers: authHeaders(), credentials: 'omit' });
+    const auth = authHeaders();
+    if (auth === null) { signedOut(); throw new Error('HTTP 401'); }
+    const res = await fetch(API + '/File/DownloadFile?id=' + enc(fileToken), { headers: auth, credentials: 'omit' });
+    if (res.status === 401) signedOut();
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return URL.createObjectURL(await res.blob());
   }
@@ -398,8 +486,8 @@
 
   function brand(color) {
     if (!validColor(color)) return;
-    document.documentElement.style.setProperty('--brand', color);
-    if (HEX.test(color)) document.documentElement.style.setProperty('--brand-ink', inkOn(color));
+    top.style.setProperty('--brand', color);
+    if (HEX.test(color)) top.style.setProperty('--brand-ink', inkOn(color));
   }
 
   // ---------- numbers, phones, display ----------
@@ -728,6 +816,7 @@
       const result = await call('POST', CALC(), {
         listId: kit.form.listId, fieldIds: kit.calculated.map(f => Number(f.id)), changedRecordValue: payload(true)
       }, null, calcAbort.signal);
+      if (kit.dead) return;
       let changed = false;
       for (const fld of kit.calculated) {
         const raw = result ? result[fld.id] : null;
@@ -1033,8 +1122,15 @@
     if (kit.signatureFont !== undefined) return kit.signatureFont;
     const path = kit.options.signatureFont;
     if (typeof path !== 'string' || !/^[\w\-.][\w\-./]*\.(woff2|woff|ttf|otf)$/i.test(path)) return (kit.signatureFont = null);
-    document.head.append(el('style', {}, "@font-face { font-family: '" + FONT_FAMILY + "'; src: url('" + path + "'); font-display: block; }"));
-    const data = fontDataUrl(path);
+    const url = env.asset(path);
+    if (env.page) document.head.append(el('style', {}, "@font-face { font-family: '" + FONT_FAMILY + "'; src: url('" + path + "'); font-display: block; }"));
+    else if (window.FontFace && document.fonts) {
+      // A shadow root ignores @font-face: the font goes on the document, and goes again with the mount.
+      kit.face = new FontFace(FONT_FAMILY, "url('" + url + "')", { display: 'block' });
+      document.fonts.add(kit.face);
+      kit.face.load().catch(() => { /* Type mode then shows the fallback font */ });
+    }
+    const data = fontDataUrl(url);
     data.catch(() => { /* handled where the font is used */ });
     return (kit.signatureFont = { data });
   }
@@ -1264,7 +1360,7 @@
         const primary = list.fields.find(x => x.isPrimary);
         const filter = pickerFilter(fld, list);
         if (filter === null) { results.replaceChildren(el('div', { class: 'hint' }, t('pickFirst', { name: fld.cascadeSource().label }))); return; }
-        if (document.activeElement !== search) return;
+        if (search.getRootNode().activeElement !== search) return;
         const page = await lookupPage(fld, search.value.trim(), filter, primary);
         const items = await describeResults(fld, page, primary);
         results.replaceChildren(...items.map(item => {
@@ -1279,7 +1375,7 @@
     };
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 250); });
     search.addEventListener('focus', find);
-    search.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== search) results.replaceChildren(); }, 200));
+    search.addEventListener('blur', () => setTimeout(() => { if (search.getRootNode().activeElement !== search) results.replaceChildren(); }, 200));
 
     drawChips();
     const parts = [chips, search, results];
@@ -1713,7 +1809,7 @@
     for (const fld of kit.fields) if (fld.hereStart || fld.hereDefault) askHere(fld);
     await Promise.all(kit.fields.filter(f => f.rowsReady).map(f => f.rowsReady));
     await Promise.all(kit.fields.filter(f => LINKS.includes(f.f.dataType)).map(nameRecords));
-    if (gen !== renderGen) return;
+    if (gen !== renderGen || kit.dead) return;
     if (kit.calculated.length) await runFormulas(1);
     if (gen === renderGen) setState('READY');
   }
@@ -1730,9 +1826,9 @@
   async function mount(root, options) {
     kit.root = root;
     kit.options = options || {};
-    document.documentElement.lang = LANG;
-    document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
-    document.documentElement.classList.toggle('embedded', EMBEDDED);
+    top.lang = LANG;
+    top.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+    top.classList.toggle('embedded', EMBEDDED);
     setState('LOADING');
     root.replaceChildren(el('p', { class: 'hint', role: 'status' }, t('loading')));
 
@@ -1744,15 +1840,18 @@
     try {
       form = await call('GET', '/api/services/app/Forms/GetByToken?' + linkQuery());
     } catch (e) {
+      if (kit.dead) return;
       root.replaceChildren(el('div', { class: 'banner error', role: 'alert' }, t('unavailable')));
       setState('UNAVAILABLE');
       return;
     }
+    if (kit.dead) return;
     kit.form = form;
-    document.title = kit.options.title || form.name || document.title;
+    if (kit.options.title || form.name) env.setTitle(kit.options.title || form.name);
     if (form.isDisabled) { closed(false); return; }
     brand(validColor(kit.options.accent) ? kit.options.accent : form.color);
     await loadMember(form);
+    if (kit.dead) return;
     await render();
   }
 
@@ -1803,11 +1902,11 @@
           const fld = fieldModel(st);
           if (!fld) continue;
           fld.setError = msg => { fld.error = msg || null; };
-          fld.redraw = () => notify([fld.id]); // Location "-1": the current place arrived
+          fld.redraw = () => { if (notify) notify([fld.id]); }; // Location "-1": the current place arrived
           if (LINKS.includes(fld.f.dataType)) {
             fld.value = fld.value || [];
             fld.rows = [];
-            fld.clearPicks = () => { fld.value = []; changed(fld, fld.value); notify([fld.id]); }; // a cascade cleared it
+            fld.clearPicks = () => { fld.value = []; changed(fld, fld.value); if (notify) notify([fld.id]); }; // a cascade cleared it
           }
           fields.push(fld);
         }
@@ -1925,19 +2024,65 @@
   kit.upload = upload;
   kit.check = check;
   kit.field = name => kit.fields.find(f => (f.st.name || f.f.name) === name);
+
+  /** Takes the kit down (mount.js's unmount): nothing still loading draws, no formula call runs, the font goes. */
+  function destroy() {
+    kit.dead = true;
+    renderGen++;
+    clearTimeout(calcTimer);
+    if (calcAbort) calcAbort.abort();
+    if (kit.face && document.fonts) document.fonts.delete(kit.face);
+    kit.face = null;
+    notify = null;
+  }
+
+  return {
+    state: kit,
+    api: Object.freeze({
+      mount,
+      create,
+      destroy,
+      // The data layer, for both ways: the form's calls with the right headers, and its texts.
+      get context() { return Object.freeze({ apiBase: API, token: TOKEN, isPrivate: PRIVATE, lang: LANG, embedded: EMBEDDED, inHost: !env.page }); },
+      types: Object.freeze(Object.assign({}, DT)),
+      call: (method, path, body, headers, signal) => call(method, path, body, headers, signal),
+      upload: file => upload(file),
+      fileUrl: fileToken => uploadedUrl(fileToken),
+      formImageUrl: fileId => formImageUrl(fileId),
+      markdown: text => markdown(text),
+      text: (key, vars) => t(key, vars),
+      // Phone countries for a page's own country picker: { code, name, dial }, named in the page's language, sorted.
+      countries: () => countryList().map(c => ({ code: c.code, name: c.name, dial: DIAL[c.code] }))
+    })
+  };
+  }
+
+  // The page's own kit, made on first use: a page drawn into Workiom never reads the page's globals.
+  let pageKit = null;
+  function onPage() {
+    if (pageKit) return pageKit.api;
+    pageKit = makeKit(pageEnv());
+    const state = pageKit.state;
+    window.__kit = state;
+    return pageKit.api;
+  }
+
   window.WorkiomFormKit = Object.freeze({
-    mount,
-    create,
-    // The data layer, for both ways: the form's calls with the right headers, and its texts.
-    context: Object.freeze({ apiBase: API, token: TOKEN, isPrivate: PRIVATE, lang: LANG, embedded: EMBEDDED }),
+    mount: (root, options) => onPage().mount(root, options),
+    create: options => onPage().create(options),
+    get context() { return onPage().context; },
     types: Object.freeze(Object.assign({}, DT)),
-    call: (method, path, body, headers, signal) => call(method, path, body, headers, signal),
-    upload: file => upload(file),
-    fileUrl: fileToken => uploadedUrl(fileToken),
-    formImageUrl: fileId => formImageUrl(fileId),
-    markdown: text => markdown(text),
-    text: (key, vars) => t(key, vars),
-    // Phone countries for a page's own country picker: { code, name, dial }, named in the page's language, sorted.
-    countries: () => countryList().map(c => ({ code: c.code, name: c.name, dial: DIAL[c.code] }))
+    call: (method, path, body, headers, signal) => onPage().call(method, path, body, headers, signal),
+    upload: file => onPage().upload(file),
+    fileUrl: fileToken => onPage().fileUrl(fileToken),
+    formImageUrl: fileId => onPage().formImageUrl(fileId),
+    markdown: text => onPage().markdown(text),
+    text: (key, vars) => onPage().text(key, vars),
+    countries: () => onPage().countries(),
+    /**
+     * A kit of its own for a page drawn into Workiom by mount.js: the same API as WorkiomFormKit, plus destroy().
+     * ctx: { form: { token, isPrivate }, headers(), apiBase(), onAuthExpired(), lang?, params?, shell, base }.
+     */
+    host: ctx => makeKit(hostEnv(ctx)).api
   });
 })();

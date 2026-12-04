@@ -38,6 +38,8 @@ Follow the steps in order. Do not skip a step.
 ## Rules that hold in every step
 
 - **One page serves both kinds of form.** The form can be switched between internal and external at any time.
+- **Internal forms are drawn into Workiom through the page's `mount.js`** (a frame only as a fallback); external
+  forms open the page on its own. Keep `mount.js` verbatim and the page code mount-safe (`references/mount.md`).
 - **Draw the fields from `GetByToken` on every load.** Never fix field ids, labels or order in the page.
 - **Use only the form's calls** (`references/page-and-calls.md`).
 - **Defaults, hidden fields and logic are the page's job.** The server fills no default and runs no logic.
@@ -83,7 +85,8 @@ Follow the steps in order. Do not skip a step.
 - A version is a whole bundle: send every file, also the unchanged ones.
 - `create_form` and `update_form` never take `id`, `listId`, `appId`, `url` or `interfaceId`.
 
-The page calls only these, at `window.__WORKIOM_API_BASE__` (answers and rules: `references/page-and-calls.md`):
+The page calls only these, at `window.__WORKIOM_API_BASE__` or, mounted, `ctx.apiBase()` (answers and rules:
+`references/page-and-calls.md`):
 
 - `Forms/GetByToken`, `Lists/GetListForPublicForm`, `Fields/GetForPublicForm`, `Data/LookupForPublicForm`,
   `Data/CalculatePublicFormCalculatedFieldValue` (all under `/api/services/app/`).
@@ -97,6 +100,7 @@ The page calls only these, at `window.__WORKIOM_API_BASE__` (answers and rules: 
 | File | Read when |
 |---|---|
 | `references/kit.md` | Step 3, always: the kit's options, the theme, its headless API, the conversational template, what you still do yourself, what a page may remove. |
+| `references/mount.md` | Step 3, always: how Workiom mounts an internal form's page, what it passes, and the rules for `app.js` and `style.css` that keep the page working there. |
 | `references/page-and-calls.md` | Step 3, always: the globals, the query string, internal and external, the security policy, what the page cannot do, the only calls it may make, and which `workiom-vibe-apps` rules do not apply here. |
 | `references/form-and-design.md` | Step 3, when you style the page or write its texts: the form's parts, every state's screen, language, brand, embedding. |
 | `references/fields-and-values.md` | When you draw or send fields yourself (headless API), or check the kit: which fields, their settings, "required", values per type, formulas, files and signatures. |
@@ -182,7 +186,7 @@ Build by configuring a template, not by changing the kit. Pick the template by t
 
 | Style | Start from |
 |---|---|
-| Classic | `assets/page-template/`: the kit's `mount()` with its options. |
+| Classic | `assets/page-template/`: `app.js` calls the kit's `mount()` with its options. |
 | Conversational | `assets/conversational-template/`: one question per screen on the kit's headless API (`references/kit.md`, "The conversational template"). It draws no Signature field and no new linked rows: for a form with those, use classic, or tell the user. |
 | Neither | A fully custom page on the headless API (`references/kit.md`), only when the user asks for something neither template covers. |
 
@@ -192,10 +196,10 @@ Build by configuring a template, not by changing the kit. Pick the template by t
    - The slug: `^[a-z0-9][a-z0-9-]{0,63}$`. Lower case. Unique in the workspace, app pages included.
    - Not `studio`, `_api`, `_preview`, `_health` or `admin`.
    - The test page of step 5 gets a slug of its own, for example `<slug>-test`. The folder keeps its name.
-2. **Set the options** in `index.html`: in the `mount()` call (classic), or in `ConversationalForm.start(root, {…})`
-   (conversational: `accent`, `sendText` and `title` only). With the headless API the page draws the form; the kit
-   still loads, checks and sends it. **The theme** is `<html data-theme="light">` in `index.html`: `dark`, or `auto`
-   (follows the visitor's device), only when the user asks.
+2. **Set the options** in `app.js`'s `OPTIONS`, never in `index.html` (conversational: `accent`, `sendText` and
+   `title` only). With the headless API the page draws the form; the kit still loads, checks and sends it. **The
+   theme** is `<html data-theme="light">` in `index.html`: `dark`, or `auto` (follows the visitor's device), only
+   when the user asks. Mounted in Workiom, the page follows Workiom's light or dark.
 
    | Option | Use |
    |---|---|
@@ -217,7 +221,9 @@ Build by configuring a template, not by changing the kit. Pick the template by t
 Build rules:
 
 - One HTML page: `index.html`. No second page.
-- Branch on `window.__WORKIOM_FORM__.isPrivate` while the page runs, never when it is built.
+- Branch on the kit's `context.isPrivate` while the page runs, never when it is built.
+- Mount-safe code: look things up through `root`, no listeners on `document` or `window`, nothing `position: fixed`
+  outside the wrapper, page-level CSS selectors only as `references/mount.md` lists.
 - Bundle every script, style, font, icon and image. Use relative paths: `style.css`, never `/style.css`.
 - Use `fetch`. Never submit a native `<form>`.
 - Cookies, storage and geolocation belong only in the internal branch. They throw on external pages.
