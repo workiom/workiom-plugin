@@ -37,7 +37,7 @@ API — never the user's real tenant data.
    faking navigation would misrepresent how the real app behaves. Never show
    a multi-page preview without saying which of the two you did.
 2. **Stub the network.** Replace calls to the endpoints in "Calling the API"
-   above with a small fetch-intercepting shim. **Stub `apiBase()` too** — it
+   (`auth-and-api.md`) with a small fetch-intercepting shim. **Stub `apiBase()` too** — it
    is a real request to `api.workiom.com`, which the Artifact's CSP blocks, so
    an unstubbed one leaves every `await apiBase()` pending forever and the
    preview renders empty with no error. Have it resolve to any placeholder

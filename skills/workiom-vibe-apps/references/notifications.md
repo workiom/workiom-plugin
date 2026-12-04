@@ -6,7 +6,7 @@ Read at Step 4 only when the app shows the viewer's notifications (a bell, an in
 
 A page that shows the viewer's Workiom notifications (a bell, an inbox panel,
 a badge) uses this helper, verbatim. It needs `apiBase()`, `workiomHeaders()`
-and `redirectToLogin()` from the sections above. Leave it out of apps that
+and `redirectToLogin()` from `auth-and-api.md`. Leave it out of apps that
 don't show notifications.
 
 <!-- vibe-notifications-helper:start -->

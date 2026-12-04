@@ -35,13 +35,13 @@ abstractions.
    a browse view + a detail/edit page + a create form)? For any list/browse
    view, which presentation actually fits the data — table, Kanban board,
    calendar, card gallery, or simple list (see "Choose the display pattern"
-   below)? Propose one based on the schema rather than defaulting to a table.
+   in `design.md`)? Propose one based on the schema rather than defaulting to a table.
 7. **Field presentation** for the fields just chosen — e.g. a `Status` field
    as a dropdown vs. a segmented control; a `MultiStaticSelect` as checkboxes
    vs. tag input.
 8. **Branding & theme** — accent colour, density, any existing style to
    match; propose a subject-appropriate visual theme (see "Theme the design
-   to the app's subject" below) unless they already have a direction.
+   to the app's subject" in `design.md`) unless they already have a direction.
 9. **Language** — English, Arabic (RTL), or bilingual.
 10. **Feedback** — confirmation behaviour, error handling, empty states.
 11. **Notifications**, only when the app shows them: inbox only, or inbox and

@@ -47,10 +47,10 @@ that make it actually work under the platform's constraints:
   silently blocked before it reaches the network (confirmed via DevTools —
   zero bytes transferred, no error surfaced to JS). For file thumbnails and
   downloads, fetch the bytes with `workiomHeaders()` and use a blob URL — see
-  "File attachments" below.
+  "File attachments" in `file-attachments.md`.
 - **The API host is not always `api.workiom.com`.** A workspace can be served
   by its own shard, and only that shard holds its data. The host is resolved at
-  runtime — see "Calling the API". Hardcoding one is the same class of mistake
+  runtime — see "Calling the API" in `auth-and-api.md`. Hardcoding one is the same class of mistake
   as hardcoding a tenant id.
 - **Relative asset paths only.** `src="assets/x.jpg"` — never a leading `/`
   (resolves outside the app and 404s), never `/interface/{appId}/…` (breaks on

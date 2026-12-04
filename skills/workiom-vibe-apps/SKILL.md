@@ -5,17 +5,20 @@ description: >
   several plus any assets they need, that run inside a Workiom tenant at
   {tenant}.workiom.com/interface/{appId}/ and interact with Workiom lists using
   the logged-in viewer's own session. Use this skill whenever the user asks
-  to build, generate, change, or package an internal Workiom page, form,
-  tracker, or mini-app — e.g. "I need an app that collects bug reports",
-  "make a page where our team adds leads to the Leads list", "add a field to the vibe app we
-  made". Covers the full pipeline: light intake → schema discovery via the
+  to build, generate, change, or package an internal Workiom page, in-app
+  entry page, tracker, or mini-app — e.g. "I need an app that collects bug
+  reports", "make a page inside Workiom where my team adds leads to the Leads
+  list", "add a field to the vibe app we made". Covers the full pipeline: light intake → schema discovery via the
   Workiom MCP → schema-grounded requirements confirmation → generation →
   validation via scripts/vibe-pack.py → optional in-chat preview → publishing
   through the Workiom MCP. Also edits apps that already exist, by fetching
   their real source rather than regenerating them. The deliverable is a live
-  app the user can open, not a file to hand off. Not for the page of a
-  Workiom form (opened from the form's own link, by guests or members, with
-  the form's settings): use workiom-vibe-forms for that.
+  app the user can open, not a file to hand off. Not for a Workiom Form — a
+  form with its own link that guests (external) or members (internal) fill
+  in, or a custom page for one: use workiom-vibe-forms for that. "A form for
+  my team to add leads" is this skill when it is a page inside the workspace
+  using the viewer's session, and workiom-vibe-forms when it is a Workiom Form
+  with a shareable link.
 ---
 
 # Workiom Vibe App Generator
@@ -187,10 +190,11 @@ ask the user to choose fields or presentation before this step runs.
 
 ## Step 3 — Confirm (schema-grounded, ~10 questions)
 
-Follow `references/confirm-requirements.md`: an adaptive checklist of about
-ten questions, half content and half style, asked with the real field names
-and option labels from Step 2, then the `<app_schema>` block Step 4 generates
-against. `required` and `default` in that block come from discovery, never
+Read `references/confirm-requirements.md` and `references/design.md` (questions
+6 and 8, the view pattern and the theme, need it). Then follow the first: an
+adaptive checklist of about ten questions, half content and half style, asked
+with the real field names and option labels from Step 2, then the
+`<app_schema>` block Step 4 generates against. `required` and `default` in that block come from discovery, never
 from judgement.
 
 ---
@@ -203,8 +207,9 @@ Generate against `<app_schema>` and the system rules in the reference files:
 for every create or edit form, and `references/file-attachments.md` /
 `references/notifications.md` when the app uses them. Code marked "exact
 pattern" or "verbatim" there is copied character for character. Changing an
-existing app follows `references/editing.md` instead of generating a
-replacement.
+existing app also needs `references/editing.md`, in addition to these files: edit
+the fetched source instead of generating a replacement, and every rule above
+still applies to it.
 
 ---
 

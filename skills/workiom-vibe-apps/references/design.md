@@ -7,7 +7,7 @@ Read at Step 3 (questions 6 and 8) and Step 4 for every app.
 - `textContent` for every user-supplied or API-returned string. **Never
   `innerHTML` with interpolated data.** Mixed formatting → `createElement`.
 - Submit buttons disabled while in flight, re-enabled in `finally`.
-- Required fields follow "Required fields — marked and enforced" above;
+- Required fields follow "Required fields — marked and enforced" in `required-and-defaults.md`;
   errors in a visible page element, never `alert()`.
 - Loading, empty, and error states for everything asynchronous.
 - Semantic elements, labelled inputs, adequate contrast; usable at 360 px.
