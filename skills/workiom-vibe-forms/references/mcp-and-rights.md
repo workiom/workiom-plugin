@@ -138,7 +138,8 @@ Call `update_form` with `formId` and only the keys to change.
 
 - A key left out stays as it is, images included.
 - `update_form` can lose data: `sections` drops every field left out, and a replaced image is deleted.
-  Say what will change before you call it.
+- On a live form, say what will change, then wait for a clear yes before you call it. Above all for `private`
+  (`false` opens the form to anyone with the link; `true` closes it to guests), `disabled` and `sections`.
 - `sections` replaces the whole layout. Send every section and every field, in order.
   - To change one field: read the form with `get_form`, change that field, and send all of `sections`.
   - A field left out of `sections` leaves the form.

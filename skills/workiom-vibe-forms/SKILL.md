@@ -10,7 +10,9 @@ description: >
   own design", "make a public sign-up form for our Leads list". Use it also for later changes to such a page or its
   form: change the form's fields, settings or images, add a page version, roll back, disable, enable or delete the
   page. Not for app pages at {tenant}.workiom.com/interface/{appId}/ that read or edit records with the viewer's own
-  session (trackers, dashboards, mini-apps, in-app entry pages): use workiom-vibe-apps for those.
+  session (trackers, dashboards, mini-apps, in-app entry pages): use workiom-vibe-apps for those. "A form for my
+  team to add leads" is this skill when it is a Workiom Form with its own shareable link, and workiom-vibe-apps
+  when it is a page inside the workspace.
 ---
 
 # Workiom Vibe Form Pages
@@ -57,17 +59,52 @@ Follow the steps in order. Do not skip a step.
   the date limit or have `GetByToken` return the workspace's time zone; have `GetByToken` leave `logic` out while the
   feature is off, so the web form and the page behave alike.
 
+## The tools, the bundle and the calls
+
+| Tool | Parameters |
+|---|---|
+| `get_forms` | `appId`, `listId` (optional) |
+| `get_form` | `formId` |
+| `create_form` | `listId`, `name`, then any form keys (`references/mcp-and-rights.md`, "Write a form") |
+| `update_form` | `formId`, then only the keys to change |
+| `delete_form` | `formId` |
+| `create_interface` | `interfaceId` (the slug), `name`, `files`, `formId`, `publish` (optional) |
+| `add_interface_version` | `interfaceId`, `files`, `versionName` (optional), `publish` (optional) |
+| `publish_interface_version` | `interfaceId`, `version` |
+| `get_interface` / `get_interface_files` | `interfaceId` (and `version`, `path` for the files) |
+| `disable_interface` / `enable_interface` | `interfaceId` (enable: `version`, optional) |
+| `update_interface` | `interfaceId`, `name` |
+| `delete_interface` | `interfaceId` |
+| `request_upload_url` / `confirm_upload` | images: `references/mcp-and-rights.md`, "Images" |
+
+- `files` is the packer's files map (step 4), never a zip. It holds `index.html` and every file of the page.
+- `create_interface` with a `formId` creates a **draft**; publish it with `publish_interface_version`.
+- `add_interface_version` **publishes by default**: pass `publish: false`, then publish after the try.
+- A version is a whole bundle: send every file, also the unchanged ones.
+- `create_form` and `update_form` never take `id`, `listId`, `appId`, `url` or `interfaceId`.
+
+The page calls only these, at `window.__WORKIOM_API_BASE__` (answers and rules: `references/page-and-calls.md`):
+
+- `Forms/GetByToken`, `Lists/GetListForPublicForm`, `Fields/GetForPublicForm`, `Data/LookupForPublicForm`,
+  `Data/CalculatePublicFormCalculatedFieldValue` (all under `/api/services/app/`).
+- Send: `Data/SubmitPublicForm` (external) or `Data/SubmitPrivateForm` (internal).
+- Internal pages only: `CommonLookup/FindUsersWithToken`, `Session/GetCurrentLoginInformations`.
+- Files: `/File/UploadForPublicForm` and `/File/DownloadForPublicForm` (external); `/File/Upload` and
+  `/File/DownloadFile` (internal).
+
 ## Reference files
 
 | File | Read when |
 |---|---|
 | `references/kit.md` | Step 3, always: the kit's options, its headless API, what you still do yourself, what a page may remove. |
-| `references/page-and-calls.md` | Step 3, always: the globals, the query string, internal and external, the security policy, what the page cannot do, and the only calls it may make. |
+| `references/page-and-calls.md` | Step 3, always: the globals, the query string, internal and external, the security policy, what the page cannot do, the only calls it may make, and which `workiom-vibe-apps` rules do not apply here. |
 | `references/form-and-design.md` | Step 3, when you style the page or write its texts: the form's parts, every state's screen, language, brand, embedding. |
 | `references/fields-and-values.md` | When you draw or send fields yourself (headless API), or check the kit: which fields, their settings, "required", values per type, formulas, files and signatures. |
 | `references/starting-values-logic.md` | With the headless API, or to check the kit: starting values, link variables, default words, hidden fields, logic. |
 | `references/linked-records.md` | The form has a LinkList or Dependency field: pickers, display values, cascades, new rows. |
 | `references/sending-errors.md` | With the headless API, or to explain a refused send: the key, the errors, what changes while the page is open. |
+| `references/pack-and-try.md` | Steps 4 and 5: the packer's checks and how to read them, then trying the page on a test form. |
+| `references/editing.md` | Step 8: a new page for a form that has one, and every other change to the form or its page. |
 | `references/mcp-and-rights.md` | Before any form, page or upload tool call, and when you tell the user who can open or manage the form. |
 
 ## Step 1: Ask
@@ -117,7 +154,7 @@ Check:
 - Note the field types and settings on the form. They tell you what to try in step 5.
 - `interfaceId` is null: the form has no page. Follow steps 3 to 7.
 - `interfaceId` is not null: the form already has a page. A second page is refused (409, reason `form_has_page`).
-  - Read step 8, "A form that already has a page", before you build.
+  - Read `references/editing.md`, "A form that already has a page", before you build.
 
 No form yet: create it with `create_form(listId, name, …)` (`references/mcp-and-rights.md`, "Create a form"). Then read it with `get_form`.
 
@@ -163,28 +200,14 @@ kit's headless API (`references/kit.md`, "The headless API").
    ```
 3. **Style the page** in `style.css` and in the page around `<main id="app">` (`references/form-and-design.md`).
    - Never add `!important` to set the accent. Use the `accent` option.
-4. **Never edit the kit's code** (`form-kit.js`).
+4. **Never edit the kit's code** (`form-kit.js`), and never read or print it: copy it. Its API is in `references/kit.md`.
    - Keep the kit's test hooks. They are harmless and they help the checks of step 5.
    - The one exception: remove the hooks when the user asks for a clean page
      (`references/kit.md`, "What a published page may remove").
    - If the user asks for something the options and `style.css` cannot do, use the headless API. Do not patch the
      kit, and do not copy its code into the page. If the headless API cannot do it either, tell the user.
 5. **Check** 320 px width and 44 px touch targets after you change `style.css`.
-6. **Check** everything you changed or added against the topics below.
-
-| Topic | File |
-|---|---|
-| Globals, the query string, internal and external, what the page cannot do | `references/page-and-calls.md` |
-| The calls and their answers | `references/page-and-calls.md` |
-| The form: closed, sections, texts, messages, images | `references/form-and-design.md` |
-| Which fields to draw, their settings, "required" | `references/fields-and-values.md` |
-| What to draw and send per field type | `references/fields-and-values.md` |
-| Starting values, hidden fields, logic | `references/starting-values-logic.md` |
-| Linked records: pickers, cascades, new rows | `references/linked-records.md` |
-| Read-only values | `references/fields-and-values.md` |
-| Files and signatures | `references/fields-and-values.md` |
-| Sending, the key, errors, what changes while the page is open | `references/sending-errors.md` |
-| States, layout, language, the page's texts, brand, embedding | `references/form-and-design.md` |
+6. **Check** everything you changed or added against the references (table above).
 
 Build rules:
 
@@ -216,93 +239,29 @@ The rules most often broken. The kit keeps them; check each one in anything you 
 Use the packer of the `workiom-vibe-apps` skill, in its form mode. It ships in the same plugin, next to this skill:
 
 ```bash
-PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form --json
+PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form --out <slug>.files.json
 ```
 
-`<skill dir>` is the folder that holds this SKILL.md.
-
-- **Set `PYTHONIOENCODING=utf-8`, always on Windows.** The kit holds Arabic texts.
-  - The packer now writes UTF-8 itself; the variable keeps an older packer from crashing.
-  - Without it an older packer crashes after "VALID" with a `UnicodeEncodeError`, exit 1, and a cut files map.
-  - In PowerShell: `$env:PYTHONIOENCODING = 'utf-8'` before the command. Or run `python -X utf8`.
-- Exit 0: "VALID", and the whole files map is on stdout. Diagnostics are on stderr.
-- Exit 1 with FAIL lines: "INVALID", and stdout is empty. Fix every FAIL and run it again.
-- Exit 1 with a Python error after "VALID": the encoding problem above. Stdout is not a whole map. Run it again.
-- Never send a bundle the packer refused, and never send a cut map.
-- The packer checks the bundle's structure: `index.html` at the root, file types, sizes, paths.
-
-`--form` applies the form checks:
-
-| Check | Rule |
-|---|---|
-| Anything loaded from outside: scripts, styles, fonts, images, CSS `url(...)` | refuse (FAIL) |
-| More than one `.html` file | refuse (FAIL) |
-| `<form action>` | refuse (FAIL) |
-| `window.open` | refuse (FAIL) |
-| `alert(...)` calls (and `confirm`, `prompt`) | refuse (FAIL) |
-| Calls outside `references/page-and-calls.md` | WARN: remove them. External pages cannot reach them; internal pages would bypass the form. |
-| `document.cookie`, storage, geolocation | WARN, review: allowed only in the internal branch |
-| `form-kit.js` differs from the shipped kit | WARN: put the shipped kit back, unless the user asked for a clean page |
-| Markdown shown as sanitized HTML | allow |
-
-It does not flag these. They load nothing and open no dialog:
-
-- The SVG `xmlns="http://www.w3.org/2000/svg"` in the signature code. It is a name, never fetched.
-- The `https://` placeholder of the Website input, and the kit's `http`/`https` test for Markdown links.
-- `role="alert"` on error boxes. `references/form-and-design.md` asks for it.
-- The unchanged kit's cookie read and geolocation. They run on internal pages only.
-
-Treat every WARN as a FAIL unless it is one of the reviewed cases above.
-Then check by hand what the packer cannot: the rules most often broken (step 3), for anything you added.
-
-Never publish the preview build of step 5.
+`<skill dir>` is the folder that holds this SKILL.md. `--out` keeps the files map out of the conversation: read the
+file only when you build the tool call. Fix every FAIL, and treat every WARN as a FAIL unless
+`references/pack-and-try.md` lists it as reviewed. Never send a bundle the packer refused, or a cut map. Then check
+by hand the rules most often broken (step 3), for anything you added. Never publish the preview build of step 5.
 
 ## Step 5: Try the page on a test form
 
-Preview first, when the session can show one:
+Never try a page on the real form. Follow `references/pack-and-try.md`, "Step 5: Try the page on a test form":
 
-- Stub `__WORKIOM_API_BASE__`, `__WORKIOM_FORM__` and `GetByToken`.
-- Preview both kinds of form: internal and external.
-- The preview build is not the bundle. Never pack or publish it.
+1. Preview first, when the session can show one: stub the two globals and `GetByToken`; never pack or publish it.
+2. Make a test form on the same list with `create_form`: the real form's `sections` and settings, a name of its own,
+   and never the real form's image ids (fresh uploads, or no images and say so).
+3. `create_interface` with the test form's `formId` and a test slug of its own (`<slug>-test`): a draft. Then
+   `publish_interface_version`, version 1.
+4. Open `{workspace address}/interface/_form/{shortToken}/` with the test form's link code, and check the fields,
+   `?lang=ar`, `?embedded=true`, `?e=` in the past, the accent, the Send text and 320 px.
+5. Do not send from the test page unless the user agrees: every send creates a real record. Delete such records
+   afterwards, with the user's yes.
 
-Then try the real bundle on a test form:
-
-1. **Make a test form** on the same list with `create_form(listId, name, …)`.
-   - Do not use a copy of the real form. A copy shares the source's images, and deleting it deletes them.
-   - Give it the real form's `sections` and settings, and a name of its own.
-   - **Never pass the real form's image ids.** Deleting the test form would delete the real form's images.
-     - To try the cover, logo or section images, give the test form fresh uploads of its own
-       (`references/mcp-and-rights.md`, "Images"): the same files again, or the new ones the user gave.
-     - Otherwise leave the images out, and say the images were not tried.
-   - Rights: the same rule decides. The user who manages the real form manages a new form on the same list
-     in the same app.
-     - If `create_form` is refused, stop and tell the user (`references/mcp-and-rights.md`, "Rights").
-2. **Attach the page** to the test form: `create_interface(interfaceId: <test slug>, name, files, formId: <test form id>)`.
-   - The test slug is the test page's own, for example `<slug>-test`. Never the live page's slug.
-   - `files` is the packer's files map. With a `formId` the page is created as a draft; leave `publish` out or
-     pass `publish: false`.
-   - Check: the answer is a draft, version 1, with no address.
-3. **Publish it**: `publish_interface_version(interfaceId: <test slug>, version: 1)`.
-   - Check: `get_form` on the test form shows the slug in `interfaceId`.
-4. **Open the page's address**: `{workspace address}/interface/_form/{shortToken}/`, with the test form's link code (the last part of its `url`).
-   - Open it in a browser tool if the session has one. Otherwise ask the user to open it and say what they see.
-   - An internal form opens only for a signed-in member who may use it.
-   - Check: the page draws the form. It is not the normal form and not an error page.
-   - Check the fields against the form: order, labels, required marks, starting values, logic.
-   - Check `?lang=ar`: right to left, Arabic texts.
-   - Check `?embedded=true`: no cover, no outer padding.
-   - Check `?e=` with a past date: the closed and expired texts.
-   - Check the accent, the Send button's text, and 320 px width.
-5. **Do not send from the test page unless the user agrees.**
-   - Every send creates a real record and runs the list's automations and notifications.
-   - Delete such records afterwards, with the user's yes.
-   - How to find them: they are the records of the form's list that were created during the trial.
-     - From an external page they are created by "Anonymous". From an internal page, by the member who sent.
-     - The page never shows the saved record or its id.
-   - Ask the user to delete them. Or delete them yourself, with the user's yes, through the connector's record tools.
-
-Fix what fails, pack again (step 4), add a version to the test page (`add_interface_version` with `publish: false`),
-publish it, and try again.
+Fix what fails, pack again, add a version to the test page with `publish: false`, publish it, and try again.
 
 ## Step 6: Publish on the real form
 
@@ -348,85 +307,14 @@ The page's own address (`/interface/_form/{shortToken}/`) is only for trying a p
 
 ## Step 8: Later changes
 
-Start every change with `get_form`, then `get_interface` with its `interfaceId`.
+Start every change with `get_form`, then `get_interface` with its `interfaceId`, and follow
+`references/editing.md`.
 
-`get_interface` answers:
+- A new look or code for a page that exists is a new version, built and tried on a test form first (steps 3 to 5).
+- **Any `update_form` on a live form: say what will change, then wait for a clear yes** — the same bar as images and
+  deletes. Above all `private` (switching who may open the form), `disabled`, and `sections` (a field left out leaves
+  the form).
+- Offer `disable_interface` before `delete_interface`, and `update_form` with `disabled: true` before `delete_form`.
 
-| Key | Meaning |
-|---|---|
-| `status` | `draft` (never published), `published`, or `disabled`. |
-| `liveVersion` | The version people see. |
-| `latestVersion` | The newest uploaded version. |
-| `versions` | Every uploaded version, newest first. |
-
-It gives no address: a form page has none of its own to share.
-
-### A form that already has a page
-
-A new page for such a form is a new version of its live page.
-
-1. **Choose where to start.**
-   - Rebuild from the template (step 3). This is the default. An older page may fix field ids, which is not allowed.
-   - **A rebuild replaces the live page's custom look and code.** Tell the user so, and get their yes first.
-   - Start from the live files (`get_interface_files`) only when the user asks to keep their custom page.
-   - The working folder is named after the live page's slug. The test page gets its own slug.
-2. **Build and pack** (steps 3 and 4).
-3. **Try it on a test form first** (step 5). Never try a bundle on the live page.
-4. **Ask the user**: "The page works on the test form. Publish it on the live page?" Wait for a clear yes.
-5. `get_interface`: `status` must not be `disabled`. A disabled page refuses new versions (409, reason `app_disabled`).
-6. `add_interface_version(interfaceId, files, versionName, publish: false)`. It publishes by default, so pass
-   `publish: false`.
-7. `publish_interface_version(interfaceId, version)` with the new version. Once published, it is on the form at once.
-   - Check: `get_interface` shows the new version in `liveVersion`. `get_form` still shows the same `interfaceId`.
-   - To roll back: `publish_interface_version` with the older version.
-8. **Ask the user**: "Delete the test form now?" Wait for a clear yes. Then `delete_form` on the test form.
-   - Check: `get_form` on the test form answers 404 `FORM_NOT_FOUND`.
-9. Share the link (step 7).
-
-### Other changes
-
-| Change | Do | Check |
-|---|---|---|
-| The form's fields, texts or settings | `update_form(formId, …)` with only the keys to change. A field change sends all of `sections` (`references/mcp-and-rights.md`, "Change a form"). It can drop fields and delete replaced images: say what changes first. | The answer, or `get_form`: the sections, `private`, `disabled`, the end date and the images are as intended. |
-| The form's images | Upload (`references/mcp-and-rights.md`, "Images"), then `update_form` with the new `fileToken`. The old image is deleted. | `get_form`: the new image id. |
-| Reopen an expired form | `update_form` with `disabled: false` and the new `expirationTime`, together. | `get_form`: `disabled` is false, the new end date. |
-| The page's look or code | "A form that already has a page", above. | `get_interface`: the new version is live. |
-| Roll back | `publish_interface_version` with an older version. | `get_interface`: that version is live. |
-| Disable the page | `disable_interface`. | The link shows the normal form. |
-| Enable the page | `enable_interface`. It needs the Create Interface right. | It publishes the live version again. A page never published answers 409, reason `never_published`; pass a `version`. |
-| Rename the page | `update_interface(interfaceId, name)`. | `get_interface`: the new name. |
-| Delete the page | `delete_interface`, after the user's yes. | `get_form`: `interfaceId` is null. The form is a normal form again. |
-| Delete the form | `delete_form`, after the user's yes. Offer `update_form` with `disabled: true` first. | It deletes the form, its images and its page. There is no undo. |
-
-- `update_form` changes only the keys sent. `sections` replaces the whole layout.
-- A page that draws its fields from `GetByToken` needs no new version when the form's fields change.
-- A page that fixes field ids, labels or order, or has no code for a new field type, needs a new version.
-- A new version is not live until it is published. Once published, it is on the form at once.
-- A disabled page refuses new versions (409, reason `app_disabled`). Enable it first.
-- A page is deleted for good. Offer `disable_interface` first.
-
-## Do not apply these `workiom-vibe-apps` rules
-
-That skill teaches signed-in app pages. For a form page these rules do not hold:
-
-- **Sign-in.** No `getCookie` / `workiomHeaders` pattern, no `Abp.TenantId`, no redirect to sign-in on 401.
-  - External pages send no sign-in and read no cookies. Internal pages send only the bearer.
-  - A 401 on an external page is not "sign in" (`references/sending-errors.md`).
-- **Calls.** No `Data/All`, `Create`, `UpdatePartial`, `User/GetAll` or any other record call.
-- **Values.** No "labels only" for options, no bare email text as a person's value, no bare ids for links,
-  no PascalCase file object.
-  - Use `references/fields-and-values.md`.
-  - A person is sent as the user id, or as the web's `{ id, fullname, emailAddress }`.
-  - Sending `emailAddress` inside that object is fine. Showing an email on the page is not.
-- **Fields.** No schema frozen at build time, and no "the server fills in the default".
-  - Fields come from `GetByToken`. Defaults and logic are the page's job.
-- **Finding and addresses.** Form pages are never listed. They have no `/interface/{appId}/` address of their own.
-  - Find them and share them through the form.
-- **Several pages.** A form page is one page.
-- **Drafts for experiments.** A draft form page is never served. Use a test form.
-- **Preview stubs.** Stub the two globals and `GetByToken`, not the record calls.
-- **Security policy.** Use the policy in `references/page-and-calls.md`.
-- **`apiBase()` lookup.** The server sets `window.__WORKIOM_API_BASE__`.
-
-These rules of that skill still hold: the bundle limits, relative paths, no outside resources, no `eval`,
-no credential fields, no API key in the page.
+For signed-in app pages there is `workiom-vibe-apps`. Many of its rules do not apply to a form page:
+`references/page-and-calls.md`, "Do not apply these `workiom-vibe-apps` rules".

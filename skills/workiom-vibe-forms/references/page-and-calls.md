@@ -158,3 +158,29 @@ Call the API at `window.__WORKIOM_API_BASE__`.
 | `GetCurrentLoginInformations` | `result.user`: `{ id, name, surname, emailAddress }`. |
 | Upload and download | `fields-and-values.md`. |
 | Send | The saved record, and the errors: `sending-errors.md`. |
+
+## Do not apply these `workiom-vibe-apps` rules
+
+That skill teaches signed-in app pages. For a form page these rules do not hold:
+
+- **Sign-in.** No `getCookie` / `workiomHeaders` pattern, no `Abp.TenantId`, no redirect to sign-in on 401.
+  - External pages send no sign-in and read no cookies. Internal pages send only the bearer.
+  - A 401 on an external page is not "sign in" (`references/sending-errors.md`).
+- **Calls.** No `Data/All`, `Create`, `UpdatePartial`, `User/GetAll` or any other record call.
+- **Values.** No "labels only" for options, no bare email text as a person's value, no bare ids for links,
+  no PascalCase file object.
+  - Use `references/fields-and-values.md`.
+  - A person is sent as the user id, or as the web's `{ id, fullname, emailAddress }`.
+  - Sending `emailAddress` inside that object is fine. Showing an email on the page is not.
+- **Fields.** No schema frozen at build time, and no "the server fills in the default".
+  - Fields come from `GetByToken`. Defaults and logic are the page's job.
+- **Finding and addresses.** Form pages are never listed. They have no `/interface/{appId}/` address of their own.
+  - Find them and share them through the form.
+- **Several pages.** A form page is one page.
+- **Drafts for experiments.** A draft form page is never served. Use a test form.
+- **Preview stubs.** Stub the two globals and `GetByToken`, not the record calls.
+- **Security policy.** Use the policy in `references/page-and-calls.md`.
+- **`apiBase()` lookup.** The server sets `window.__WORKIOM_API_BASE__`.
+
+These rules of that skill still hold: the bundle limits, relative paths, no outside resources, no `eval`,
+no credential fields, no API key in the page.
