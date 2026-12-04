@@ -21,6 +21,7 @@
  *   esbuild src/form-kit.js --minify --charset=utf8 \
  *     "--banner:js=/* Workiom form kit, minified from src/form-kit.js of the workiom-plugin repo. Do not edit or read it: its API is in references/kit.md. *\/" \
  *     --outfile=skills/workiom-vibe-forms/assets/page-template/form-kit.js
+ * then copy that file to skills/workiom-vibe-forms/assets/conversational-template/form-kit.js: both ship the same kit.
  */
 (function () {
   'use strict';
@@ -1935,6 +1936,8 @@
     fileUrl: fileToken => uploadedUrl(fileToken),
     formImageUrl: fileId => formImageUrl(fileId),
     markdown: text => markdown(text),
-    text: (key, vars) => t(key, vars)
+    text: (key, vars) => t(key, vars),
+    // Phone countries for a page's own country picker: { code, name, dial }, named in the page's language, sorted.
+    countries: () => countryList().map(c => ({ code: c.code, name: c.name, dial: DIAL[c.code] }))
   });
 })();

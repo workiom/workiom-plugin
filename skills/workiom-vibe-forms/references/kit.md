@@ -10,7 +10,8 @@ Read at step 3, before you touch the page: how to configure the kit, its headles
 | `form-kit.js` | The kit, minified. It draws any form from `GetByToken` and sends it, by the rules in `references/`. |
 | `style.css` | A plain look. Change it freely. |
 
-Start every form page from it.
+Start a classic page (all fields on one page) from it. A conversational page (one question per screen) starts
+from `assets/conversational-template/` (below, "The conversational template").
 Build by configuring the kit, not by changing it:
 
 - **Prefer `mount()` with its options and `style.css`.** That covers most designs.
@@ -53,6 +54,10 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 
 ## How to change the look
 
+- **The theme** is fixed light by default: `<html data-theme="light">` in `index.html`. The page does not follow
+  the visitor's device. Set `dark` only when the user asks for a dark page, and `auto` (dark when the visitor's
+  device is) only when the user asks for that. Both templates' `style.css` keep every colour in variables, with a
+  `[data-theme="dark"]` block; a new colour you add needs its dark value there too.
 - Use the options above.
 - Use `style.css`: colours, spacing, type. The accent is the variable `--brand`.
 - Use the page around `<main id="app">`: your own header, footer or background.
@@ -189,6 +194,7 @@ ids, 320 px, 44 px).
 | `formImageUrl(fileId)` | The address of a form image: cover, logo, section image. |
 | `markdown(text)` | The form's Markdown built as page elements, never parsed as HTML. Append the returned element. |
 | `text(key, vars)` | The kit's own texts in the page's language, for example `text('send')`, `text('closed')`, `text('required')`. |
+| `countries()` | Phone countries for the page's own country picker: `[{ code, name, dial }]`, named in the page's language and sorted. A phone value is `{ cc: code, number }`. |
 
 **`create(options)`** takes one option, `onChange(fieldIds)`: called with the ids (text) of fields whose value the
 kit changed by itself, not through `set()`: formulas worked out 300 ms after a change, a cascade cleared, picks named
@@ -250,15 +256,62 @@ Read `st.placeholder`, `st.description` and the options in `f.staticListValues`.
   `signature.svg`.
 - The controller hands `kit.savedId` to nobody: the page never shows the saved record or its id.
 
+## The conversational template
+
+`assets/conversational-template/` is a finished page that asks one question per screen. It is built on the
+headless API: `app.js` draws, and the kit loads, keeps the values, runs logic and formulas, checks and sends.
+
+| File | What it is |
+|---|---|
+| `index.html` | The page. It loads `style.css`, `form-kit.js` and `app.js`, then calls `ConversationalForm.start()`. |
+| `app.js` | The screens: welcome, one question each, review, success. Change its texts and look freely; keep its kit calls. |
+| `style.css` | Its look, with the same theme mechanism. |
+| `form-kit.js` | The same shipped kit. Never edit or read it. |
+
+```html
+<script>
+  ConversationalForm.start(document.getElementById('app'), {
+    accent: '#8557ea',
+    sendText: { en: 'Send request', ar: 'إرسال الطلب', tr: 'Talebi gönder' }
+  });
+</script>
+```
+
+- **Options:** `accent` (wins over the form's `color`), `sendText` (a string or `{ en, ar, tr }`), `title`. All
+  optional. There is no `signatureFont`.
+- **What it has:** a welcome screen with the cover and logo (external pages that are not embedded) and the
+  question count; a progress bar; Enter for OK, the arrow keys for back and next, letter keys for options and
+  digits for records; date quick-picks; searchable record and people pickers; a review screen with Edit for each
+  answer and the read-only values; one send, with the Send button disabled while it runs; a success screen with
+  confetti (none when the visitor asks for reduced motion) and "Send another answer" (the kit's `reset()`: no new
+  view, a new key); `en`, `ar` and `tr`, right to left in Arabic; `?embedded=true` hides the background.
+- **The language** is the kit's (`?lang=`, else the member's or the browser's), picked once per load. There is no
+  language switch on the page: a switch would load the form again, and each load counts as a view.
+- **What it draws:** Text (one or several lines), Email, Website, Number, Currency, DateTime, Yes/No,
+  StaticSelect, Status, MultiStaticSelect, PhoneNumber (`countries()`), Location (the place's name), CheckList,
+  File, LinkList and Dependency (picking records), User and MultiUser (internal pages only).
+- **What it does not draw:**
+  - Signature fields.
+  - New rows of linked records (`allowCreateLinkedRecords`). Picking existing records still works; a link field
+    that only allows new rows is not drawn.
+  - Such a field gets a screen saying it cannot be answered on this page, and may be skipped. If it is required,
+    the kit refuses the send and the review screen shows why. So for a form with one, use the classic template,
+    or tell the user.
+- A Location keeps the coordinates it started with; the visitor types only the place's name.
+- After a refused send it goes back to the first question the kit marked, with the kit's message; a message for
+  no field shows above Send on the review screen.
+- Read-only fields are never asked. Logic may hide or show questions while the visitor answers; the steps follow.
+
 ## What you must still do yourself
 
-- **Set the options** the user's wishes need: `accent`, `sendText` in three languages, `title`.
+- **Set the options** the user's wishes need: `accent`, `sendText` in three languages, `title`, and the theme.
 - **Bundle a script font** if the user wants typed signatures, and name it in `signatureFont`. Otherwise do nothing.
 - **Check 320 px width and 44 px touch targets** after you change `style.css`.
 - **Apply the user's design** in `style.css`. The kit's look is only a start.
 - **Fix two things the template's `style.css` does not do yet:**
-  - Its light tints are fixed lavender: the page background, the chips, the borders (`--line`), the link buttons and
-    the signature pad. With another accent they do not match. Set them in your `style.css`, from the accent.
+  - Its light tints are fixed lavender: the page background (`--bg`), the chips (`--tint`), the borders (`--line`),
+    the link buttons (`--link`) and the signature pad (`--pad`). With another accent they do not match. Set those
+    variables in your `style.css`, from the accent (and their dark values, for a dark page).
   - The checklist tick boxes are 20 px and have no label around them. Give them a 44 px touch target.
 
 When you pack (SKILL.md, step 4) with `--form`, expect these:
