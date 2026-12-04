@@ -2,15 +2,18 @@
 
 *Installed as `workiom-plugin`.*
 
-Describe the internal page you need — a form, a tracker, a small tool — and get
-a working app inside your Workiom workspace, reading and writing your real
-lists.
+Describe the internal page you need — a tracker, a dashboard, a small tool —
+and get a working app inside your Workiom workspace, reading and writing your
+real lists. Or give one of your Workiom forms a page of its own design, for the
+guests or members who fill it in.
 
-This plugin bundles two things that only work together:
+This plugin bundles three things that work together:
 
 - the **`workiom-vibe-apps` skill**, which discovers your live schema, asks what
   the app should do, generates it, validates it, and publishes it
-- the **Workiom connector**, which is how it reads your lists and publishes
+- the **`workiom-vibe-forms` skill**, which builds a custom page for one
+  Workiom form, tries it on a test form, and puts it on the real form
+- the **Workiom connector**, which is how both read your workspace and publish
 
 ## Install
 
@@ -31,11 +34,13 @@ user's permissions. Besides reading apps, lists, records, members, permissions
 and notifications, its tools can **change and remove data**:
 
 - **Create, change and delete records** in your lists, one at a time or in bulk
-- **Upload files** and attach them to records
+- **Create, change and delete forms**, including their fields, settings and
+  images; deleting a form removes its images and its page for good
+- **Upload files** and attach them to records, or use them as form images
 - **Send comments and replies** on records; mentioning someone notifies them
 - **Create, publish, update, disable, enable and delete interfaces** (vibe
-  apps); publishing makes a page live for the people who can open it, and
-  deleting one removes it and all its versions for good
+  apps and form pages); publishing makes a page live for the people who can
+  open it, and deleting one removes it and all its versions for good
 - **Mark your own notifications** as read, and archive or unarchive them
 
 It **cannot** take or make payments, and it **cannot** change access: it reads
@@ -63,29 +68,54 @@ Changes work the same way: *"add a priority dropdown"* fetches the app's real
 source, edits it, and publishes a new version. Ask to go back and it
 republishes the previous one.
 
+## Vibe form pages
+
+Ask for a page for one of your forms:
+
+> "Make our Contact form match our brand."
+
+The page replaces the form's screen and nothing else: the form keeps its list,
+fields, settings and rights, and the page sends answers exactly as the normal
+form does. It uses only the access the form's link gives — nothing more.
+
+- **External forms** are for guests: anyone with the link can fill them in,
+  and the records are created by "Anonymous".
+- **Internal forms** are for members: only signed-in members who may use the
+  form can open it, and the records are created by the member who sends it.
+
+One page serves both, so a form can switch between internal and external at
+any time. The page is tried on a test form first, never on your real form, and
+goes on the real form only after you say yes. You always share the form's own
+link. Until the web app's form-link redirect ships, that link still shows the
+normal form; the assistant tells you where to try the page meanwhile.
+
+Later, ask to change the page, roll it back, disable or delete it, or change
+the form's fields, settings or images.
+
 ## What it will not do
 
 - Reach any origin other than Workiom's API — no CDNs, no external fonts or
-  analytics
+  analytics (form pages load nothing from outside at all)
 - Read, display, or log your session token
 - Change your schema, roles, or permissions — a vibe app uses a list, it never
   reshapes one
-- Publish an app that fails validation
+- Publish an app or form page that fails validation
+- Put a form page on your real form before it has been tried on a test form
 
 ## Limits
 
-- Deleting a vibe app is permanent; disable it instead when you may want it back
-- File-upload fields aren't supported inside an app; attach files in the main
-  Workiom UI
+- Deleting a vibe app, a form page or a form is permanent; disable it instead
+  when you may want it back
 - Bundles stay within the usual caps: ≤200 files, ≤5 MiB per file, and ≤4 MiB
   for the bundle as a whole — single-page or multi-page, whichever the app
-  needs
+  needs. A form page is always a single page.
 
 ## Trying something out
 
 Ask for it to stay a draft. An app can be created without being published, so
 it doesn't appear in the workspace until you've seen it and said go — useful
-when you're still deciding what you want.
+when you're still deciding what you want. A form page is never served as a
+draft, so it is tried on a test form of its own instead.
 
 ## What's in the box
 
@@ -95,7 +125,12 @@ when you're still deciding what you want.
 .mcp.json                       the Workiom connector this plugin ships with
 skills/workiom-vibe-apps/
 ├── SKILL.md                    the pipeline the assistant follows
-└── scripts/vibe-pack.py        bundle validator + packer
+├── references/                 one topic per file, read at the step that needs it
+└── scripts/vibe-pack.py        bundle validator + packer (--form for form pages)
+skills/workiom-vibe-forms/
+├── SKILL.md                    the steps for a form page
+├── references/                 the form's calls, values, design, rights and tools
+└── assets/page-template/       the form kit (form-kit.js), its page and a plain style
 ```
 
 ## Support
