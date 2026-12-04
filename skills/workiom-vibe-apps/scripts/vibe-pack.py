@@ -6,6 +6,7 @@ Usage:
     vibe-pack.py <source-dir> [-o out.zip]     validate folder, write zip
     vibe-pack.py <existing.zip> --check        validate a zip someone else made
     vibe-pack.py <source-dir> --json           validate, print the files map
+    vibe-pack.py <source-dir> --form --json    the same, with the form page checks
 
 Exit 0 = valid (zip written if input was a folder). Exit 1 = violations listed.
 
@@ -19,9 +20,16 @@ This is the executable form of the Phase-1 self-check: everything vibe-admin
 will reject, plus the HTML-content rules the Worker cannot see (asset paths,
 innerHTML, external resources). Passing here means the upload will be accepted
 AND the page won't be broken by the CSP or the trailing-slash asset rules.
+
+--form is for a vibe form page (the workiom-vibe-forms skill). It keeps the bundle and
+path checks and adds the form page's own: nothing loaded from outside (any host, the
+Workiom API included), one HTML page, no <form action>, no window.open, no alert /
+confirm / prompt. It warns, without failing, on cookies, storage and geolocation (allowed
+only in the internal branch) and on API paths outside the form's own calls. The form kit,
+when unchanged from the one the workiom-vibe-forms skill ships, is not warned about.
 """
 
-import base64, io, json, os, re, sys, zipfile, argparse
+import base64, io, json, os, re, sys, zipfile, argparse, hashlib
 
 MAX_FILES = 200
 MAX_FILE = 5 * 1024 * 1024
@@ -67,15 +75,102 @@ WARN_RULES = [
 
 TEXT_EXT = {"html","css","js","json","svg","txt","map"}
 
+# --form: the rules of a vibe form page (workiom-vibe-forms, references/page-and-calls.md).
+# The API base comes from window.__WORKIOM_API_BASE__, so no host may be written in the page.
+FORM_CONTENT_RULES = [
+    (r'(?:src|href)\s*=\s*["\']/(?!/)',
+     re.I,
+     "root-relative asset path (leading /) — /style.css is the workspace root; use relative paths"),
+    (r'<base\b',
+     re.I,
+     "<base> tag — CSP sets base-uri 'none'; it is silently ignored"),
+    (r'<(?!a\b)[a-z][\w-]*\b[^>]*\b(?:src|href|srcset|poster|data)\s*=\s*["\']?(?:https?:)?//',
+     re.I,
+     "outside resource — a form page bundles every script, style, font, icon and image"),
+    (r'url\(\s*["\']?(?:https?:)?//',
+     re.I,
+     "outside resource in CSS url() — bundle the file and use a relative path"),
+    (r'@import\s+(?:url\(\s*)?["\']?(?:https?:)?//',
+     re.I,
+     "outside stylesheet (@import) — bundle it"),
+    (r'\bimport\s*\(\s*["\'`](?:https?:)?//|\bimportScripts\s*\(|new\s+(?:Shared)?Worker\s*\(\s*["\'`](?:https?:)?//',
+     0,
+     "outside script — bundle it"),
+    (r'\.innerHTML\s*=\s*(?!["\']\s*["\'])',
+     0,
+     "innerHTML assignment with non-empty value — XSS risk; use textContent/createElement"),
+    (r'\beval\s*\(|\bnew\s+Function\s*\(',
+     0,
+     "eval / new Function — not permitted"),
+    (r'url\(\s*["\']?/(?!/)',
+     re.I,
+     "root-relative url() in CSS — /x is the workspace root; use a relative path"),
+    (r'<form\b[^>]*\baction\s*=',
+     re.I,
+     "<form action> — the policy is form-action 'none'; send with fetch"),
+    (r'\bwindow\.open\s*\(',
+     0,
+     "window.open — external pages are sandboxed: no new tabs or pop-ups"),
+    (r'(?:\bwindow\.|(?<![\w$.]))(?:alert|confirm|prompt)\s*\(',
+     0,
+     "alert / confirm / prompt — ignored on external pages; show messages in the page"),
+]
+
+FORM_WARN_RULES = [
+    (r'console\.log\([^)]*[Tt]oken', 0,
+     "possible token logging — the auth token must never appear in console output"),
+    (r'\bdocument\.cookie\b', 0,
+     "document.cookie — allowed only in the internal branch (isPrivate); it throws on external pages"),
+    (r'\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b', 0,
+     "browser storage — allowed only in the internal branch (isPrivate); it throws on external pages"),
+    (r'\bgeolocation\b', 0,
+     "geolocation — allowed only in the internal branch (isPrivate); external pages cannot ask"),
+]
+
+# The form page's own calls. Any other API path is warned about: external pages cannot reach it
+# (CORS), and on internal pages it would bypass the form.
+FORM_CALLS = {
+    "/api/services/app/Forms/GetByToken",
+    "/api/services/app/Lists/GetListForPublicForm",
+    "/api/services/app/Fields/GetForPublicForm",
+    "/api/services/app/Data/LookupForPublicForm",
+    "/api/services/app/Data/CalculatePublicFormCalculatedFieldValue",
+    "/api/services/app/CommonLookup/FindUsersWithToken",
+    "/api/services/app/Session/GetCurrentLoginInformations",
+    "/api/services/app/Data/SubmitPublicForm",
+    "/api/services/app/Data/SubmitPrivateForm",
+    "/File/UploadForPublicForm",
+    "/File/Upload",
+    "/File/DownloadForPublicForm",
+    "/File/DownloadFile",
+}
+API_PATH_RE = re.compile(r'/api/services/app/[A-Za-z]+/[A-Za-z]+|(?<![\w.])/File/[A-Za-z]+')
+
+# The kit the workiom-vibe-forms skill ships. An unchanged copy is not warned about: its cookie
+# read and geolocation run on internal pages only.
+SHIPPED_KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                           "workiom-vibe-forms", "assets", "page-template", "form-kit.js")
+
+
+def shipped_kit_digest():
+    try:
+        with open(SHIPPED_KIT, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
 
 def ext_of(path):
     i = path.rfind(".")
     return path[i+1:].lower() if i != -1 else ""
 
 
-def validate_entries(entries):
+def validate_entries(entries, form=False):
     """entries: list of (path, bytes). Returns (errors, warnings)."""
     errors, warnings = [], []
+    content_rules = FORM_CONTENT_RULES if form else CONTENT_RULES
+    warn_rules = FORM_WARN_RULES if form else WARN_RULES
+    kit_digest = shipped_kit_digest() if form else None
 
     if not entries:
         return ["bundle is empty"], []
@@ -88,6 +183,10 @@ def validate_entries(entries):
 
     if "index.html" not in paths:
         errors.append("index.html missing at bundle root (required)")
+    if form:
+        pages = [p for p in paths if ext_of(p) == "html"]
+        if len(pages) > 1:
+            errors.append(f"a form page is one page: {len(pages)} .html files ({', '.join(pages)})")
 
     for path, data in entries:
         where = f"[{path}]"
@@ -121,14 +220,26 @@ def validate_entries(entries):
             except UnicodeDecodeError:
                 errors.append(f"{where} not valid UTF-8")
                 continue
-            for pattern, flags, msg in CONTENT_RULES:
+            for pattern, flags, msg in content_rules:
                 for m in re.finditer(pattern, text, flags):
                     line = text.count("\n", 0, m.start()) + 1
                     errors.append(f"{where}:{line} {msg}")
-            for pattern, flags, msg in WARN_RULES:
+            if form and kit_digest and path.split("/")[-1] == "form-kit.js" \
+                    and hashlib.sha256(data).hexdigest() == kit_digest:
+                continue  # the unchanged kit: its internal-only reads are known and fine
+            if form and path.split("/")[-1] == "form-kit.js":
+                warnings.append(f"{where} differs from the kit the workiom-vibe-forms skill ships — "
+                                "never edit the kit (removing its test hooks for a clean page is the one exception)")
+            for pattern, flags, msg in warn_rules:
                 for m in re.finditer(pattern, text, flags):
                     line = text.count("\n", 0, m.start()) + 1
                     warnings.append(f"{where}:{line} {msg}")
+            if form:
+                for m in API_PATH_RE.finditer(text):
+                    if m.group(0) not in FORM_CALLS:
+                        line = text.count("\n", 0, m.start()) + 1
+                        warnings.append(f"{where}:{line} {m.group(0)} is not one of the form's calls — "
+                                        "external pages cannot reach it, and internal pages would bypass the form")
 
     if total > MAX_TOTAL:
         errors.append(f"bundle total {total:,} bytes exceeds max {MAX_TOTAL:,}")
@@ -188,7 +299,15 @@ def main():
     ap.add_argument("--check", action="store_true", help="validate only, write nothing")
     ap.add_argument("--json", action="store_true",
                     help="print the files map for the MCP tools instead of writing a zip")
+    ap.add_argument("--form", action="store_true",
+                    help="check a vibe form page (workiom-vibe-forms) instead of a vibe app")
     args = ap.parse_args()
+
+    # The files map can hold non-Latin text (the form kit carries Arabic); a Windows console
+    # encoding would crash the write half-way, leaving a cut map on stdout.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
     # stdout carries the payload under --json, so every diagnostic goes to stderr.
     out_stream = sys.stderr if args.json else sys.stdout
@@ -204,7 +323,7 @@ def main():
         print(f"error: {args.source} is neither a directory nor a zip", file=out_stream)
         sys.exit(2)
 
-    errors, warnings = validate_entries(entries)
+    errors, warnings = validate_entries(entries, form=args.form)
 
     for w in warnings:
         print(f"  WARN  {w}", file=out_stream)
