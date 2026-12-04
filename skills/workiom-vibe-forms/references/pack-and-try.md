@@ -58,11 +58,41 @@ Never publish the preview build of step 5.
 
 ## Step 5: Try the page on a test form
 
-Preview first, when the session can show one:
+### The preview
 
-- Stub `__WORKIOM_API_BASE__`, `__WORKIOM_FORM__` and `GetByToken`.
-- Preview both kinds of form: internal and external.
-- The preview build is not the bundle. Never pack or publish it.
+Show a preview first, wherever the session can show an HTML artifact (claude.ai, and any other client that shows
+one). It is the real page, built from the working folder, with the form's real data:
+
+```bash
+PYTHONIOENCODING=utf-8 python3 <skill dir>/scripts/form-preview.py ./<slug>/ --form form.json --list list.json \
+  --out preview.html [--private] [--lang ar|tr] [--embedded]
+```
+
+- `form.json` is `get_form`'s answer; `list.json` is `get_list_info`'s answer for the form's list. Save them as they
+  came.
+- The script maps `get_form`'s answer to `GetByToken`'s shape:
+
+  | `get_form` | `GetByToken` |
+  |---|---|
+  | `disabled`, `linkVariables` | `isDisabled`, `areLinkVariablesEnabled` |
+  | `sections[].fields[]` | `formSections[].fieldStates[]` (and the top-level `fieldStates`) |
+  | a field's `visible`, `required` | `isVisible`, `isRequired` |
+  | a field's `displayFieldIds`, `statusFieldId`, `listType` | `formFieldListInfo { projectedFieldIds, statusFieldId, listType }` (`data` 0, `task` 1, `process` 2) |
+  | the list field from `get_list_info` | `field`: `type` as `dataType` (`fields-and-values.md`, "The types"), `isPrimaryRecordName` as `isPrimary`, `dateSettings.includeTime` as `dateType` 1, `linkConfig.targetListId` as `linkedListId` |
+  | every other key | the same name |
+
+- It sets the two globals (`isPrivate` from `--private`), and stubs every call: `GetByToken` answers the mapped
+  form, pickers and people searches find nothing, formulas answer nothing, and a send answers a success **without
+  sending**. The preview never calls Workiom. Form images do not load in it, so they are hidden.
+- It inlines `style.css` and the page's scripts, the kit too, into one file. Do not read the kit or the output:
+  show `preview.html` as an HTML artifact (in claude.ai, present the file). Only when the session can show an
+  artifact solely by writing its content yourself does the file pass through the conversation, once.
+- Build one preview per question the user cares about: internal and external, `--lang ar`, `--embedded`.
+- With the preview, list the defaults you chose in one line, for example: "Light theme, purple accent from your
+  form, Send button reads 'Send request': want anything changed?" Never mention the visitor's device: the theme is
+  fixed.
+- The user tweaks by reacting to the preview: change the folder, build the preview again, show it.
+- The preview is not the bundle. Never pack or publish it. Nothing goes live without a clear yes.
 
 Then try the real bundle on a test form:
 
