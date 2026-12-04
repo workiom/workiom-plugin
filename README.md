@@ -130,7 +130,9 @@ skills/workiom-vibe-apps/
 skills/workiom-vibe-forms/
 ├── SKILL.md                    the steps for a form page
 ├── references/                 the form's calls, values, design, rights and tools
-└── assets/page-template/       the form kit (form-kit.js), its page and a plain style
+└── assets/page-template/       the form kit (form-kit.js, minified), its page and a plain style
+src/form-kit.js                 the form kit's readable source; rebuild the minified copy
+                                with the esbuild command in its header after a change
 ```
 
 ## Support

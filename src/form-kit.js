@@ -15,6 +15,12 @@
  * - WorkiomFormKit.mount(root, options): the kit draws the whole form.
  * - WorkiomFormKit.create(): the headless controller. The page draws its own controls; the kit keeps the form's
  *   calls, starting values, logic, value formats, checks, the send and its errors. See references/kit.md.
+ *
+ * This is the readable source. The skill ships it minified, as skills/workiom-vibe-forms/assets/page-template/
+ * form-kit.js, so a page's bundle stays small. After a change here, rebuild it with esbuild (any recent version):
+ *   esbuild src/form-kit.js --minify --charset=utf8 \
+ *     "--banner:js=/* Workiom form kit, minified from src/form-kit.js of the workiom-plugin repo. Do not edit or read it: its API is in references/kit.md. *\/" \
+ *     --outfile=skills/workiom-vibe-forms/assets/page-template/form-kit.js
  */
 (function () {
   'use strict';
@@ -706,6 +712,8 @@
   // ---------- formulas ----------
 
   let calcTimer = null; let calcAbort = null;
+  // The headless controller's onChange: told about values the kit changes by itself. Never set under mount().
+  let notify = null;
   function scheduleFormulas() {
     if (!kit.calculated.length) return;
     clearTimeout(calcTimer);
@@ -726,6 +734,7 @@
         if (fld.rawKey !== key) { fld.rawKey = key; fld.value = raw; changed = true; }
         if (fld.out) fld.out.textContent = formatValue(fld.f, raw) || '—';
       }
+      if (changed && notify) notify(kit.calculated.map(f => f.id));
       if (changed && again > 0) runFormulas(again - 1);
     } catch (e) {
       if (e.name !== 'AbortError') for (const fld of kit.calculated) if (fld.out) fld.out.textContent = '—';
@@ -1160,6 +1169,7 @@
     fld.defaultStart = fix(fld.defaultStart);
     fld.pickIds = pickIdsOf(fld.value);
     if (fld.drawChips) fld.drawChips();
+    if (notify) notify([fld.id]);
   }
 
   /**
@@ -1763,8 +1773,12 @@
    * starting values, logic and formulas, checks and sends the values in the web form's formats, and reads the errors.
    * It draws nothing. Use it or mount(), never both on one page. New rows of linked records are drawn by mount() only.
    */
-  function create() {
+  function create(options) {
+    const onChange = options && typeof options.onChange === 'function' ? options.onChange : null;
+    notify = ids => { if (onChange) { try { onChange(ids.map(String)); } catch (_) { /* the page's own error */ } } };
     let loading = null;
+    let loaded = false;
+    let sent = false;
     const need = id => {
       const fld = kit.byId.get(String(id));
       if (!fld) throw new Error('No field ' + id + ' on this form.');
@@ -1788,11 +1802,11 @@
           const fld = fieldModel(st);
           if (!fld) continue;
           fld.setError = msg => { fld.error = msg || null; };
-          fld.redraw = () => {};
+          fld.redraw = () => notify([fld.id]); // Location "-1": the current place arrived
           if (LINKS.includes(fld.f.dataType)) {
             fld.value = fld.value || [];
             fld.rows = [];
-            fld.clearPicks = () => { fld.value = []; changed(fld, fld.value); };
+            fld.clearPicks = () => { fld.value = []; changed(fld, fld.value); notify([fld.id]); }; // a cascade cleared it
           }
           fields.push(fld);
         }
@@ -1817,9 +1831,11 @@
     }
 
     async function ready() {
+      sent = false;
       ctl.sections = model();
       await Promise.all(kit.fields.filter(f => LINKS.includes(f.f.dataType)).map(nameRecords));
       if (kit.calculated.length) await runFormulas(1);
+      loaded = true;
       return { state: 'READY', form: kit.form, sections: ctl.sections, fields: kit.fields };
     }
 
@@ -1828,9 +1844,14 @@
       get fields() { return kit.fields; },
       get form() { return kit.form; },
       /** Loads the form (GetByToken once per page load: every call counts as a view). */
-      load: () => (loading = loading || start()),
-      /** Clears the answers in place, without a new view; the next send gets a new key. */
-      reset: () => ready(),
+      load() {
+        // A failed load can be tried again; a loaded form is not loaded twice.
+        loading = loading || start().then(res => { if (res.state === 'UNAVAILABLE') loading = null; return res; },
+          err => { loading = null; throw err; });
+        return loading;
+      },
+      /** Clears the answers in place, without a new view; the next send gets a new key. Before load(), it loads. */
+      reset: () => (loaded ? ready() : ctl.load()),
       field: id => need(id),
       /** Sets a value in the field's own shape (references/kit.md), then runs logic, formulas and cascades. */
       set(id, value) { changed(need(id), value); },
@@ -1878,6 +1899,9 @@
       payload: () => payload(false),
       /** Checks, then sends with the Idempotency-Key. { ok: true } or a refusal read in the recipe's order. */
       async submit() {
+        if (!loaded) return { ok: false, stage: 'not-loaded', message: t('unavailable'), fieldErrors: [] };
+        // One send per filled form: after a success, the next send needs reset() (a new key, cleared answers).
+        if (sent) return { ok: false, stage: 'sent', message: t('sent'), fieldErrors: [] };
         clearErrors();
         if (!kit.skipClientChecks && !check()) return Object.assign({ stage: 'client', message: t('fixFields') }, ctl.check(), { ok: false });
         const data = payload(false);
@@ -1887,6 +1911,7 @@
           for (const fe of r.fieldErrors) if (!fe.tempId) kit.byId.get(fe.fieldId).setError(fe.message);
           return r;
         }
+        sent = true;
         return { ok: true, submissionMessage: kit.form.submissionMessage || null };
       }
     };

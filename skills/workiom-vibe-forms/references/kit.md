@@ -7,7 +7,7 @@ Read at step 3, before you touch the page: how to configure the kit, its headles
 | File | What it is |
 |---|---|
 | `index.html` | The page. It loads `style.css` and `form-kit.js`, then mounts the kit. |
-| `form-kit.js` | The kit. It draws any form from `GetByToken` and sends it, by the rules in `references/`. |
+| `form-kit.js` | The kit, minified. It draws any form from `GetByToken` and sends it, by the rules in `references/`. |
 | `style.css` | A plain look. Change it freely. |
 
 Start every form page from it.
@@ -19,6 +19,9 @@ Build by configuring the kit, not by changing it:
 - **Never copy or re-implement the kit's value and sending rules** in page code: starting values, logic, value
   formats, checks, the key, error reading. Call the kit for them.
 - **Never edit `form-kit.js`.**
+- **Never read or print `form-kit.js`** (no Read, no `cat`): copy the file as it is. It is about 57 KB of minified
+  code, and everything you need from it is in this file. Its readable source, `src/form-kit.js`, is in the plugin's
+  repository, not in this skill.
 
 Where the kit and a reference file differ, the reference file wins: tell the user, and do not patch the kit.
 
@@ -157,8 +160,8 @@ Where the kit and a reference file differ, the reference file wins: tell the use
 
 ## The headless API
 
-For a page that draws its own controls. The page loads `form-kit.js` and calls `WorkiomFormKit.create()` instead of
-`mount()`. Use one or the other on a page, never both. The controller draws nothing; the page draws every state of
+For a page that draws its own controls. The page loads `form-kit.js` and calls `WorkiomFormKit.create(options)`
+instead of `mount()`. Use one or the other on a page, never both. The controller draws nothing; the page draws every state of
 `form-and-design.md` itself, and keeps every rule there (texts in three languages, `role="alert"`, never show emails or
 ids, 320 px, 44 px).
 
@@ -166,7 +169,7 @@ ids, 320 px, 44 px).
 <main id="app"></main>
 <script src="form-kit.js"></script>
 <script>
-  const form = WorkiomFormKit.create();
+  const form = WorkiomFormKit.create({ onChange: ids => redraw(ids) });
   form.load().then(res => {
     if (res.state !== 'READY') { /* draw the closed (res.expired) or not available screen */ return; }
     for (const section of res.sections) { /* draw section.title, then each visible field of section.fields */ }
@@ -187,11 +190,17 @@ ids, 320 px, 44 px).
 | `markdown(text)` | The form's Markdown built as page elements, never parsed as HTML. Append the returned element. |
 | `text(key, vars)` | The kit's own texts in the page's language, for example `text('send')`, `text('closed')`, `text('required')`. |
 
-**`create()` returns a controller:**
+**`create(options)`** takes one option, `onChange(fieldIds)`: called with the ids (text) of fields whose value the
+kit changed by itself, not through `set()`: formulas worked out 300 ms after a change, a cascade cleared, picks named
+after load, the member's current place arriving. Redraw those fields from their `value`. After your own `set()`,
+`pick()` or `unpick()`, redraw from the models yourself: re-read every field's `visible`, since logic may have
+changed it.
+
+**It returns a controller:**
 
 | Member | What it does |
 |---|---|
-| `load()` | Calls `GetByToken` once (later calls return the same answer). Resolves with `{ state }`: `READY` with `form`, `sections` and `fields`; `CLOSED` with `expired`; or `UNAVAILABLE`. |
+| `load()` | Calls `GetByToken` once (later calls return the same answer). Resolves with `{ state }`: `READY` with `form`, `sections` and `fields`; `CLOSED` with `expired`; or `UNAVAILABLE`. After `UNAVAILABLE`, calling `load()` again tries again (offer "try again"). |
 | `sections` | `[{ title, description, image, imageCaption, fields }]`, in order. Hide a section with no visible field. |
 | `fields`, `field(id)` | The field models, in form order. |
 | `set(id, value)` | Sets a value in the field's own shape (below), then runs logic, formulas and cascades. |
@@ -204,8 +213,12 @@ ids, 320 px, 44 px).
 | `format(id, value?)` | A value shown by its field's type and format: names, never an email or id. Use it for read-only fields. |
 | `check()` | The page's checks. `{ ok, problems: [{ fieldId, label, message }] }`; each field's `error` is set. |
 | `payload()` | Every value the send would carry. |
-| `submit()` | Checks, then sends with the `Idempotency-Key` (kept across retries and refusals, waits and retries on 409). Resolves with `{ ok: true, submissionMessage }`, or `{ ok: false, stage, message, fieldErrors, status, error }`: `stage` is `client`, `network`, `server`, `in-progress` or `rate-limit`; `message` is ready to show above the Send button; each of `fieldErrors` is `{ fieldId, tempId, columnId, message }`. |
-| `reset()` | Clears the answers in place, without a new view. The next send gets a new key. |
+| `submit()` | Checks, then sends with the `Idempotency-Key` (kept across retries and refusals, waits and retries on 409). Resolves with `{ ok: true, submissionMessage }`, or `{ ok: false, stage, message, fieldErrors, status, error }`: `stage` is `client`, `network`, `server`, `in-progress` or `rate-limit`; `message` is ready to show above the Send button; each of `fieldErrors` is `{ fieldId, tempId, columnId, message }`. Before a `READY` load it sends nothing (`stage: 'not-loaded'`). |
+| `reset()` | Clears the answers in place, without a new view. The next send gets a new key. Before `load()`, it loads. |
+
+- **One send per filled form.** After `{ ok: true }`, show `submissionMessage` (or `text('sent')`) in place of the
+  form. A second `submit()` sends nothing and answers `{ ok: false, stage: 'sent' }` until `reset()`.
+- Disable the Send button while `submit()` runs.
 
 **A field model** has `id`, `label`, `f` (the list field), `st` (the form's field state), `kind` (`'calculated'` for a
 read-only field, else the `dataType`), `required`, `visible`, `value` and `error`. Draw only fields with `visible`.
@@ -250,6 +263,8 @@ Read `st.placeholder`, `st.description` and the options in `f.staticListValues`.
 
 When you pack (SKILL.md, step 4) with `--form`, expect these:
 
+- Use `--out <file>`: the kit makes the files map about 65 KB. Read the file only when you build the tool call.
+
 - The packer writes its output as UTF-8. The kit holds Arabic texts; an older packer crashed on Windows without
   `PYTHONIOENCODING=utf-8`, so set it there anyway.
 - The packer says nothing about the unchanged kit. Its cookie read (in `pageLanguage()` and `authHeaders()`, the
@@ -277,6 +292,10 @@ Keep the hooks. They are harmless, and they help the checks.
 Remove them only when the user asks for a clean page. This is the only change to `form-kit.js` that is allowed.
 
 - The line `window.__kit = kit;`. That alone closes the console's way to the hooks.
+  - In the shipped, minified kit it reads `window.__kit=` and a one-letter name, then `;`. Remove exactly that
+    statement, for example with `sed 's/window\.__kit=[A-Za-z_$][A-Za-z0-9_$]*;//'`, without reading the file.
+    The packer then warns that the kit differs; that is expected for a clean page.
+- The rest below needs the readable source and a rebuild; leave it to the plugin's maintainers.
 - The other hooks, each with the lines that write it: `kit.log.push(...)`, `kit.sent = ...`, `kit.savedId = ...`,
   the `kit.skipClientChecks` tests, the `body` argument of `submit`, and the `kit.*` exports at the end of the file.
   Never remove `window.WorkiomFormKit`: the page uses it.
