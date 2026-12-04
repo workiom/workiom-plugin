@@ -7,6 +7,7 @@ Usage:
     vibe-pack.py <existing.zip> --check        validate a zip someone else made
     vibe-pack.py <source-dir> --json           validate, print the files map
     vibe-pack.py <source-dir> --form --json    the same, with the form page checks
+    vibe-pack.py <source-dir> --out map.json   validate, write the files map to a file
 
 Exit 0 = valid (zip written if input was a folder). Exit 1 = violations listed.
 
@@ -14,7 +15,8 @@ Exit 0 = valid (zip written if input was a folder). Exit 1 = violations listed.
 create_interface / add_interface_version MCP tools. Nothing is written to disk and no
 zip is made: the tools take the files themselves, and round-tripping a binary
 through a tool call would cost context for nothing. Diagnostics go to stderr so
-stdout stays parseable.
+stdout stays parseable. --out writes the same map to a file instead and prints only the
+summary, so a large bundle does not pass through the conversation twice.
 
 This is the executable form of the Phase-1 self-check: everything vibe-admin
 will reject, plus the HTML-content rules the Worker cannot see (asset paths,
@@ -27,6 +29,9 @@ Workiom API included), one HTML page, no <form action>, no window.open, no alert
 confirm / prompt. It warns, without failing, on cookies, storage and geolocation (allowed
 only in the internal branch) and on API paths outside the form's own calls. The form kit,
 when unchanged from the one the workiom-vibe-forms skill ships, is not warned about.
+
+The checks read the source text. They do not catch an outside address built at run time
+(a fetch, an img.src or a concatenated path); the server's CSP blocks those.
 """
 
 import base64, io, json, os, re, sys, zipfile, argparse, hashlib
@@ -63,6 +68,9 @@ CONTENT_RULES = [
     (r'url\(\s*["\']?/(?!/)',
      re.I,
      "root-relative url() in CSS — same trailing-slash problem as src=\"/\""),
+    (r'x-api-key',
+     re.I,
+     "X-Api-Key — a tenant-wide credential; a page uses the viewer's session, never an API key"),
 ]
 
 # Softer signals worth a warning, not a failure.
@@ -111,10 +119,46 @@ FORM_CONTENT_RULES = [
     (r'\bwindow\.open\s*\(',
      0,
      "window.open — external pages are sandboxed: no new tabs or pop-ups"),
-    (r'(?:\bwindow\.|(?<![\w$.]))(?:alert|confirm|prompt)\s*\(',
-     0,
-     "alert / confirm / prompt — ignored on external pages; show messages in the page"),
+    (r'x-api-key',
+     re.I,
+     "X-Api-Key — a tenant-wide credential; a form page never carries an API key"),
 ]
+
+# alert / confirm / prompt calls, checked only in script (JS files, <script> blocks, on* handlers),
+# never in page text; obj.confirm( and a page's own function confirm( are not dialogs.
+DIALOG_RE = re.compile(r'(?:\bwindow\.|(?<![\w$.]))(alert|confirm|prompt)\s*\(')
+DIALOG_MSG = "alert / confirm / prompt — ignored on external pages; show messages in the page"
+SCRIPT_RE = re.compile(r'<script\b[^>]*>(.*?)</script\s*>|\son[a-z]+\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', re.I | re.S)
+
+
+def script_spans(path, text):
+    if ext_of(path) == "js":
+        return [(0, len(text))]
+    if ext_of(path) != "html":
+        return []
+    spans = []
+    for m in SCRIPT_RE.finditer(text):
+        for g in (1, 2, 3):
+            if m.group(g) is not None:
+                spans.append((m.start(g), m.end(g)))
+    return spans
+
+
+OWN_DIALOG_RE = re.compile(r'\bfunction\s+(alert|confirm|prompt)\b|\b(?:const|let|var)\s+(alert|confirm|prompt)\b')
+
+
+def dialog_calls(path, text):
+    own = {n for m in OWN_DIALOG_RE.finditer(text) for n in m.groups() if n}
+    for a, b in script_spans(path, text):
+        for m in DIALOG_RE.finditer(text, a, b):
+            before = text[max(a, m.start() - 40):m.start()]
+            if re.search(r'\bfunction\s*$', before):
+                continue  # defining the page's own function of that name
+            if not m.group(0).startswith("window.") and m.group(1) in own:
+                continue  # calling the page's own function, not the browser's dialog
+            if re.search(r'[{,]\s*(?:async\s+)?$', before) and re.match(r'[^()]*\)\s*\{', text[m.end():m.end() + 200]):
+                continue  # a method of that name in an object literal
+            yield m.start()
 
 FORM_WARN_RULES = [
     (r'console\.log\([^)]*[Tt]oken', 0,
@@ -152,10 +196,17 @@ SHIPPED_KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..
                            "workiom-vibe-forms", "assets", "page-template", "form-kit.js")
 
 
+def kit_digest(data):
+    """Line endings and trailing whitespace do not count: a copied kit stays the same kit."""
+    text = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    lines = [line.rstrip() for line in text.split(b"\n")]
+    return hashlib.sha256(b"\n".join(lines).rstrip()).hexdigest()
+
+
 def shipped_kit_digest():
     try:
         with open(SHIPPED_KIT, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
+            return kit_digest(f.read())
     except OSError:
         return None
 
@@ -170,7 +221,7 @@ def validate_entries(entries, form=False):
     errors, warnings = [], []
     content_rules = FORM_CONTENT_RULES if form else CONTENT_RULES
     warn_rules = FORM_WARN_RULES if form else WARN_RULES
-    kit_digest = shipped_kit_digest() if form else None
+    shipped = shipped_kit_digest() if form else None
 
     if not entries:
         return ["bundle is empty"], []
@@ -224,10 +275,16 @@ def validate_entries(entries, form=False):
                 for m in re.finditer(pattern, text, flags):
                     line = text.count("\n", 0, m.start()) + 1
                     errors.append(f"{where}:{line} {msg}")
-            if form and kit_digest and path.split("/")[-1] == "form-kit.js" \
-                    and hashlib.sha256(data).hexdigest() == kit_digest:
-                continue  # the unchanged kit: its internal-only reads are known and fine
-            if form and path.split("/")[-1] == "form-kit.js":
+            if form:
+                for pos in dialog_calls(path, text):
+                    line = text.count("\n", 0, pos) + 1
+                    errors.append(f"{where}:{line} {DIALOG_MSG}")
+            is_kit = form and path.split("/")[-1] == "form-kit.js"
+            if is_kit and (shipped is None or kit_digest(data) == shipped):
+                # The unchanged kit: its internal-only reads are known and fine. Without the forms
+                # skill beside this script there is nothing to compare with, so say nothing.
+                continue
+            if is_kit:
                 warnings.append(f"{where} differs from the kit the workiom-vibe-forms skill ships — "
                                 "never edit the kit (removing its test hooks for a clean page is the one exception)")
             for pattern, flags, msg in warn_rules:
@@ -299,6 +356,8 @@ def main():
     ap.add_argument("--check", action="store_true", help="validate only, write nothing")
     ap.add_argument("--json", action="store_true",
                     help="print the files map for the MCP tools instead of writing a zip")
+    ap.add_argument("--out", metavar="FILE",
+                    help="write the files map (as --json would print it) to FILE; stdout gets the summary only")
     ap.add_argument("--form", action="store_true",
                     help="check a vibe form page (workiom-vibe-forms) instead of a vibe app")
     args = ap.parse_args()
@@ -309,8 +368,11 @@ def main():
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
 
-    # stdout carries the payload under --json, so every diagnostic goes to stderr.
-    out_stream = sys.stderr if args.json else sys.stdout
+    if args.out:
+        args.json = True
+    # stdout carries the payload under --json, so every diagnostic goes to stderr. With --out
+    # the payload is in the file, so stdout carries the summary.
+    out_stream = sys.stdout if args.out else (sys.stderr if args.json else sys.stdout)
 
     if os.path.isdir(args.source):
         entries = entries_from_dir(args.source)
@@ -337,6 +399,12 @@ def main():
     if errors:
         print(f"\nINVALID — {len(errors)} violation(s). Nothing written.", file=out_stream)
         sys.exit(1)
+
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(files_map(entries), f, ensure_ascii=False)
+        print(f"\nVALID — files map written to {args.out} ({os.path.getsize(args.out):,} bytes).", file=out_stream)
+        sys.exit(0)
 
     if args.json:
         print("\nVALID — files map on stdout.", file=out_stream)
