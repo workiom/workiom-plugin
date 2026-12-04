@@ -103,7 +103,8 @@ Then try the real bundle on a test form:
 
 1. **Make a test form** on the same list with `create_form(listId, name, …)`.
    - Do not use a copy of the real form. A copy shares the source's images, and deleting it deletes them.
-   - Give it the real form's `sections` and settings, and a name of its own.
+   - Give it the real form's `sections` (each field without `listType`: the server sets it) and settings, and a
+     name of its own.
    - **Never pass the real form's image ids.** Deleting the test form would delete the real form's images.
      - To try the cover, logo or section images, give the test form fresh uploads of its own
        (`references/mcp-and-rights.md`, "Images"): the same files again, or the new ones the user gave.
@@ -115,7 +116,7 @@ Then try the real bundle on a test form:
    - The test slug is the test page's own, for example `<slug>-test`. Never the live page's slug.
    - `files` is the packer's files map. With a `formId` the page is created as a draft; leave `publish` out or
      pass `publish: false`.
-   - Check: the answer is a draft, version 1, with no address.
+   - Check: the answer is a draft, version 1, with `url: null`.
 3. **Publish it**: `publish_interface_version(interfaceId: <test slug>, version: 1)`.
    - Check: `get_form` on the test form shows the slug in `interfaceId`.
 4. **Open the page's address**: `{workspace address}/interface/_form/{shortToken}/`, with the test form's link code (the last part of its `url`).

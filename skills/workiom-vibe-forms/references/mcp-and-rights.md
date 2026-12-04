@@ -29,8 +29,9 @@ A refusal answers `{ error: { message, code, context } }`:
 |---|---|
 | 404 `FORM_NOT_FOUND`, `LIST_NOT_FOUND`, `APP_NOT_FOUND` | The id is unknown. |
 | 403 `FORBIDDEN` | The user may not do this (below, "Rights"). |
+| 403 `FORBIDDEN`, `context.reason: "private_forms_disabled"` | Internal forms are off in this workspace. Tell the user: the form cannot be internal until the workspace's plan or an admin turns internal forms on. Make it external only if the user asks. |
 | 400 `VALIDATION_ERROR` | `context.errors` lists every problem, each `{ message, members }`. |
-| 400 `FIELD_NOT_FOUND` | A field is not on the form's list. `context.fieldIds` names them. |
+| 400 `FIELD_NOT_FOUND` | A field is not on the form's list, or a linked-record setting names a field the linked list does not have. `context.fieldIds` names them. |
 | 400 `BAD_REQUEST` | The form rules refused it. The message says why. |
 
 ### Where the ids come from
@@ -61,10 +62,10 @@ A refusal answers `{ error: { message, code, context } }`:
 
 - The fields are in `sections` only. An older form without sections reads as one section with no title.
 - `url` is the form's own link (SKILL.md, step 7). Its last part is the link code (`shortToken`).
-- `interfaceId` is the page's slug, or null for a normal form.
+- `interfaceId` is always present: the page's slug, or `null` for a normal form.
 - `logic` is an object. `defaultValue` is text: a JSON value reads back as JSON text.
 - `displayFieldIds` are a linked field's display fields.
-  - `listType` is the linked list's type: `data`, `task` or `process`.
+  - `listType` is the linked list's type: `data`, `task` or `process`. The server sets it from the linked list.
   - `statusFieldId` is its status field, only when that is also a display field.
 
 ### Write a form
@@ -84,11 +85,13 @@ A refusal answers `{ error: { message, code, context } }`:
 
 - The field order is the order across all sections.
 - A field needs `fieldId`, a field of the form's list (`FIELD_NOT_FOUND` otherwise).
+- `displayFieldIds`, `statusFieldId`, `createFieldIds` and `linkedViewId` go only on a linked field, and must belong
+  to its linked list. Anything else is refused, never dropped.
+- Never send `listType`: the server sets it from the linked list and ignores what is sent.
 - Left out of a field:
   - `visible` is true, `required` false.
   - `allowSelectLinkedRecords` is true, `allowCreateLinkedRecords` false.
   - `name` is empty. The page then shows `field.name`.
-  - `listType` is `data`.
 - `defaultValue`: as in `starting-values-logic.md`, "How starting values are written".
   - A JSON value may be sent as JSON or as text. It is kept as text.
 - `logic`: an object (`starting-values-logic.md`).
@@ -164,13 +167,12 @@ Call `update_form` with `formId` and only the keys to change.
 
 **A form's page:**
 
-- `get_form` returns `interfaceId`. It is null for a normal form.
+- `get_form` returns `interfaceId`. It is `null` for a normal form.
 - Then read the page with `get_interface` (`interfaceId`).
 
 **A page's form:**
 
-- There is no direct route. Form pages are never listed and carry no `formId`.
-- Look through `get_forms` in each app for that `interfaceId`.
+- `get_interface` on a form's page returns its `formId`. Form pages are never listed.
 
 ## The page through the MCP
 
@@ -212,7 +214,7 @@ The page is an "interface" attached to one form.
 
 - The slug must match `^[a-z0-9][a-z0-9-]{0,63}$`.
 - The slug may not be `studio`, `_api`, `_preview`, `_health` or `admin`.
-- The answer is a draft (`status: "draft"`), version 1 and no address.
+- The answer is a draft (`status: "draft"`), version 1, with `url: null`.
 - A draft is never served.
 
 ### Publish
@@ -256,7 +258,8 @@ The page is an "interface" attached to one form.
 | `latestVersion` | The newest uploaded version. |
 | `versions` | Every uploaded version, newest first. |
 
-- The answer has no address. A form page has none of its own to share.
+- `formId` is the page's form. `url` is always present and always `null` for a form page: it has no address of
+  its own to share.
 - Read it before you publish, roll back, add a version or enable.
 
 ### Find things

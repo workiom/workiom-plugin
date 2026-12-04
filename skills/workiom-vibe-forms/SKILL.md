@@ -289,7 +289,7 @@ Wait for a clear yes.
    name) and the same files map.
    - The test slug cannot be used again here: the test page still holds it.
    - With a `formId` the page is created as a draft; leave `publish` out or pass `publish: false`.
-   - Check: the answer is a draft, version 1, with no address.
+   - Check: the answer is a draft, version 1, with `url: null`.
 2. `publish_interface_version(interfaceId: <slug>, version: 1)`.
    - Check: `get_form` on the real form shows the slug in `interfaceId`.
    - Check: `get_interface` shows the live version.

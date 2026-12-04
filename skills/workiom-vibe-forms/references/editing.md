@@ -13,7 +13,7 @@ Start every change with `get_form`, then `get_interface` with its `interfaceId`.
 | `latestVersion` | The newest uploaded version. |
 | `versions` | Every uploaded version, newest first. |
 
-It gives no address: a form page has none of its own to share.
+It also gives `formId`, and `url: null`: a form page has no address of its own to share.
 
 ## A form that already has a page
 
