@@ -37,7 +37,9 @@ Follow the steps in order. Do not skip a step.
 
 ## Rules that hold in every step
 
-- **One page serves both kinds of form.** The form can be switched between internal and external at any time.
+- **A vibe form's kind is locked.** Internal or external is chosen before the page is attached. Once the form has a
+  page (`interfaceId` set), never send `private` in `update_form`; to switch, see `references/editing.md`. The page
+  still reads the kind from `isPrivate`, never from the build.
 - **Internal forms are drawn into Workiom through the page's `mount.js`** (a frame only as a fallback); external
   forms open the page on its own. Keep `mount.js` verbatim and the page code mount-safe (`references/mount.md`).
 - **Draw the fields from `GetByToken` on every load.** Never fix field ids, labels or order in the page.
@@ -123,7 +125,7 @@ Ask only for what is missing.
 
 Tell the user three things before the work starts:
 
-- The page must work as internal and as external. One page serves both.
+- Internal or external is decided now. Once the page is attached, the form's kind is locked.
 - A form page is one page. Link variables would have to travel between pages.
 - The form-link caveat in "Rules that hold in every step", while it still holds.
 
@@ -327,8 +329,8 @@ Start every change with `get_form`, then `get_interface` with its `interfaceId`,
 
 - A new look or code for a page that exists is a new version, built and tried on a test form first (steps 3 to 5).
 - **Any `update_form` on a live form: say what will change, then wait for a clear yes** — the same bar as images and
-  deletes. Above all `private` (switching who may open the form), `disabled`, and `sections` (a field left out leaves
-  the form).
+  deletes. Above all `disabled` and `sections` (a field left out leaves the form). `private` is never sent for a form
+  with a page: its kind is locked.
 - Offer `disable_interface` before `delete_interface`, and `update_form` with `disabled: true` before `delete_form`.
 
 For signed-in app pages there is `workiom-vibe-apps`. Many of its rules do not apply to a form page:

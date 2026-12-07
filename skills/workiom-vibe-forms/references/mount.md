@@ -11,8 +11,8 @@ keep it working in both.
 | Internal, in Workiom | The form opened inside the app | **Mounted**: Workiom imports the page's `mount.js` and calls `mount(root, ctx)` with a shadow root. No frame. |
 | Internal, fallback | When mounting fails | Workiom frames `index.html`, as on its own. |
 
-The same files serve all three, and the form can switch between internal and external at any time. So every page
-ships `mount.js`, and nothing is decided when the page is built.
+The same files serve all three. A vibe form's kind is locked once it has a page, but the page still reads it from
+`isPrivate` and never from the build. So every page ships `mount.js`, whatever its kind.
 
 Contract line asked of the backend (not yet in contract v4): *"Internal form in the app: the frontend imports
 `/interface/_form/{shortToken}/mount.js?v={version}` and calls `mount(root, ctx)` with a shadow root; it calls

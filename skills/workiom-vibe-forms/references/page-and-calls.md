@@ -56,12 +56,13 @@ Read it from `location.search`.
 - Mounted in Workiom: send `ctx.headers()` instead, and call `ctx.onAuthExpired()` once on a 401 that means "sign
   in" (not `FormIsDisabled`). The kit does both.
 
-### One page serves both
+### The form's kind
 
-- A form can be switched between internal and external at any time.
-- The server picks the kind on every request.
-- Branch on `isPrivate` while the page runs: the kit's `context.isPrivate` (the global on its own, `ctx.form` mounted).
-- Never branch when the page is built.
+- A vibe form's kind is locked: once it has a page, it stays internal or external (`references/editing.md` for a
+  switch).
+- The server still tells the page the kind on every request. Branch on `isPrivate` while the page runs: the kit's
+  `context.isPrivate` (the global on its own, `ctx.form` mounted).
+- Never branch when the page is built, so the same templates serve both kinds.
 
 ### When the link opens the page
 
