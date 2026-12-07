@@ -589,7 +589,8 @@
         // The control handles itself; the key is still the form's.
         if (tag === 'button' || tag === 'select' || (tag === 'input' && target.type === 'file')) { e.stopPropagation(); return; }
         e.preventDefault(); e.stopPropagation();
-        if (at === 'review') { var s = app.querySelector('.btn'); if (s && !s.disabled) s.click(); } else next();
+        // Only the Send button sends (it has focus on the review screen); Enter anywhere else there does nothing.
+        if (at !== 'review') next();
         return;
       }
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -1801,7 +1801,7 @@
     kit.sendText = (typeof sendText === 'string' ? sendText : sendText && (sendText[LANG] || sendText.en)) || t('send');
     kit.sendButton = el('button', { type: 'submit', class: 'primary' }, kit.sendText);
     const resetButton = el('button', { type: 'button', class: 'link', onclick: () => render() }, t('reset'));
-    const formEl = el('form', { novalidate: true, onsubmit: e => { e.preventDefault(); submit(); } },
+    const formEl = el('form', { novalidate: true, onsubmit: e => { e.preventDefault(); submit(); }, onkeydown: enterMovesOn },
       body, kit.banner, el('div', { class: 'actions' }, kit.sendButton, resetButton));
     kit.root.replaceChildren(...[header(form, kit.options.title || form.name), formEl,
       form.endMessage ? el('footer', {}, markdown(form.endMessage)) : null].filter(Boolean));
@@ -1812,6 +1812,23 @@
     if (gen !== renderGen || kit.dead) return;
     if (kit.calculated.length) await runFormulas(1);
     if (gen === renderGen) setState('READY');
+  }
+
+  /**
+   * Enter in a field never sends, as on the web form: a browser sends a form on Enter in any of its inputs, even
+   * half-filled. Enter moves to the next field instead, and the last field moves to the Send button; only the Send
+   * button sends. Buttons, text areas (a new line) and an IME still composing keep their own Enter.
+   */
+  const NO_IMPLICIT_SEND = new Set(['submit', 'button', 'reset', 'image', 'checkbox', 'radio', 'file']);
+  function enterMovesOn(e) {
+    const from = e.target;
+    if (e.key !== 'Enter' || e.isComposing || e.defaultPrevented || from.nodeName !== 'INPUT'
+      || NO_IMPLICIT_SEND.has(from.type)) return;
+    e.preventDefault();
+    const shown = n => !n.disabled && n.tabIndex >= 0 && n.type !== 'hidden' && n.getClientRects().length > 0;
+    const fields = [...e.currentTarget.querySelectorAll('input, select, textarea')].filter(shown);
+    const next = fields[fields.indexOf(from) + 1];
+    (next || kit.sendButton).focus();
   }
 
   /**

@@ -89,6 +89,8 @@ var OPTIONS = {
 - It carries every text of its own in `en`, `ar` and `tr`.
 - `embedded=true`: adds the class `embedded` to `<html>`. `style.css` then drops the outer padding. No cover, no logo.
 - `?e=` before the visitor's today: the closed and expired texts. The form is not loaded.
+- Enter never sends. In a field it moves to the next one, and from the last field to the Send button; only the
+  Send button sends, as on the web form. Text areas keep Enter for a new line.
 
 **Calls** (`page-and-calls.md`)
 
@@ -288,7 +290,7 @@ var OPTIONS = {
 - **Options**, in `app.js`'s `OPTIONS`: `accent` (wins over the form's `color`), `sendText` (a string or `{ en, ar, tr }`), `title`. All
   optional. There is no `signatureFont`.
 - **What it has:** a welcome screen with the cover and logo (external pages that are not embedded) and the
-  question count; a progress bar; Enter for OK, the arrow keys for back and next, letter keys for options and
+  question count; a progress bar; Enter for OK (it checks the answer and moves on; on the review screen only the Send button sends), the arrow keys for back and next, letter keys for options and
   digits for records; date quick-picks; searchable record and people pickers; a review screen with Edit for each
   answer and the read-only values; one send, with the Send button disabled while it runs; a success screen with
   confetti (none when the visitor asks for reduced motion) and "Send another answer" (the kit's `reset()`: no new
@@ -312,6 +314,8 @@ var OPTIONS = {
 
 ## What you must still do yourself
 
+- **Keep Enter from sending** on a page you draw yourself (the headless API): a browser sends a `<form>` on Enter
+  in any input, even half-filled. Move to the next field instead, and send only from the Send button.
 - **Set the options** the user's wishes need, in `app.js`: `accent`, `sendText` in three languages, `title`; and
   the theme in `index.html`.
 - **Bundle a script font** if the user wants typed signatures, and name it in `signatureFont`. Otherwise do nothing.
