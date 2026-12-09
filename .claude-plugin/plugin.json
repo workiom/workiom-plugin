@@ -1,7 +1,7 @@
 {
   "name": "workiom-plugin",
-  "version": "1.6.0",
-  "description": "Build and publish Workiom vibe apps — self-contained pages that run inside a Workiom workspace and read and write its lists using the viewer's own session. Its Workiom connector can create, change and delete records, post comments that notify the people they mention, and publish, disable and delete interfaces, all as the signed-in user.",
+  "version": "1.7.4",
+  "description": "Build and publish Workiom vibe apps, pages inside a Workiom workspace that read and write its lists with the viewer's own session, and vibe form pages, custom pages for a Workiom form that guests or members fill in through the form's link. Its Workiom connector also creates, changes and deletes records, posts comments, manages forms, uploads files, and publishes, disables and deletes interfaces, all as the signed-in user.",
   "author": {
     "name": "Workiom",
     "url": "https://workiom.com"
@@ -14,6 +14,8 @@
     "workiom",
     "vibe",
     "no-code",
-    "internal-tools"
+    "internal-tools",
+    "forms",
+    "form-builder"
   ]
 }
