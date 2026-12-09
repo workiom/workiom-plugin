@@ -260,8 +260,9 @@ as file contents typed into the tool call:
 2. Run the exact `curl … -T` command from its `nextStep`, with the zip's path
    in place of the file name. A `412` answer means the zip is already stored:
    carry on.
-3. Pass its `fileToken` as `bundleFileToken`. `confirm_upload` is optional
-   here; the tool confirms the upload itself.
+3. Pass its `fileToken` as `bundleFileToken`. **Never call `confirm_upload`
+   for the bundle**: a confirmed upload is refused as a bundle. The zip may be
+   at most 50 MB.
 
 **New app:**
 
@@ -284,8 +285,12 @@ resort, and only for a small bundle you wrote yourself in this conversation,
 pass the files map instead (`vibe-pack.py <folder> --json`, as `files`).
 Never retype a library or other large file into a tool call.
 
-If a tool answers that the token cannot be used (expired, or confirmed in
-another conversation), upload the zip again and pass the new token.
+**A token works once**, even when the call fails. After any failed
+`create_interface` or `add_interface_version`, fix the cause, pack again and
+upload the zip again (steps 1 to 3) for a new token. The one exception is an
+answer that nothing was uploaded yet: finish the PUT, then retry with the same
+token. After a timeout, check with `get_interface` first: the version may have
+been saved.
 
 Both publish immediately by default and return the version that went live.
 Pass `publish: false` only when the user explicitly wants a draft they will

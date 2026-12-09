@@ -56,8 +56,8 @@ that make it actually work under the platform's constraints:
   (resolves outside the app and 404s), never `/interface/{appId}/…` (breaks on
   rename), never a `<base>` tag (CSP `base-uri 'none'` ignores it).
 - **Allowed file types**: `html css js json svg png jpg jpeg webp gif ico
-  woff woff2 txt map`. Limits: ≤200 files, ≤5 MiB per file. The platform
-  accepts ≤25 MiB in total, but publishing goes through an MCP tool call,
-  which caps a bundle at **4 MiB total** — build to that, not to 25 MiB.
+  woff woff2 txt map`. Limits: ≤200 files, ≤5 MiB per file, ≤25 MiB in
+  total, and the packed zip ≤50 MB. The tools' inline `files` fallback caps a
+  bundle at **4 MiB total**; the uploaded zip (SKILL.md, Step 7) does not.
 - **No browser storage** (`localStorage`/`sessionStorage`/IndexedDB), no
   `eval`, no `new Function`. State lives in JS variables and in Workiom.

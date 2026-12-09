@@ -115,7 +115,8 @@ Then try the real bundle on a test form:
      - If `create_form` is refused, stop and tell the user (`references/mcp-and-rights.md`, "Rights").
 2. **Attach the page** to the test form: `create_interface(interfaceId: <test slug>, name, bundleFileToken, formId: <test form id>)`.
    - The test slug is the test page's own, for example `<slug>-test`. Never the live page's slug.
-   - `bundleFileToken` is the uploaded zip's `fileToken` (SKILL.md, "Uploading the bundle"). With a `formId` the
+   - `bundleFileToken` is the uploaded zip's `fileToken` (SKILL.md, "Uploading the bundle"), never confirmed. It
+     works once: the real page later needs a new upload of the same zip. With a `formId` the
      page is created as a draft; leave `publish` out or pass `publish: false`.
    - Check: the answer is a draft, version 1, with `url: null`.
 3. **Publish it**: `publish_interface_version(interfaceId: <test slug>, version: 1)`.

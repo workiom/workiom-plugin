@@ -114,9 +114,9 @@ the form's fields, settings or images.
 
 - Deleting a vibe app, a form page or a form is permanent; disable it instead
   when you may want it back
-- Bundles stay within the usual caps: ≤200 files, ≤5 MiB per file, and ≤25 MiB
-  for the bundle as a whole — single-page or multi-page, whichever the app
-  needs. A form page is always a single page.
+- Bundles stay within the usual caps: ≤200 files, ≤5 MiB per file, ≤25 MiB
+  for the bundle as a whole, and ≤50 MB for the packed zip — single-page or
+  multi-page, whichever the app needs. A form page is always a single page.
 - Claude packs each bundle as a zip in its code sandbox and uploads it to
   Workiom's file storage before publishing. In Claude, code execution must be
   on and allowed to reach that storage host; if the upload is blocked, Claude

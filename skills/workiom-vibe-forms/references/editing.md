@@ -35,7 +35,8 @@ A new page for such a form is a new version of its live page.
 4. **Ask the user**: "The page works on the test form. Publish it on the live page?" Wait for a clear yes.
 5. `get_interface`: `status` must not be `disabled`. A disabled page refuses new versions (409, reason `app_disabled`).
 6. `add_interface_version(interfaceId, bundleFileToken, versionName, publish: false)`. It publishes by default, so
-   pass `publish: false`. The token is the zip's (step 2); if the tool says it cannot be used, upload the zip again.
+   pass `publish: false`. Upload the zip again for this call (SKILL.md, "Uploading the bundle"), never confirmed: a
+   token works once, the test page's version used the first, and after any failed call the zip is uploaded again.
 7. `publish_interface_version(interfaceId, version)` with the new version. Once published, it is on the form at once.
    - Check: `get_interface` shows the new version in `liveVersion`. `get_form` still shows the same `interfaceId`.
    - To roll back: `publish_interface_version` with the older version.

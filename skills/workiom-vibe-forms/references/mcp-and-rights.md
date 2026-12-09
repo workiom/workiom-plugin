@@ -197,7 +197,9 @@ The page is an "interface" attached to one form.
 
 - `bundleFileToken` is the `fileToken` of the page's zip, packed with `-o` (SKILL.md, step 4) and uploaded with
   `request_upload_url` and a PUT (SKILL.md, "Uploading the bundle"). The zip must hold `index.html` at its top.
-  `confirm_upload` is optional for it. The tools also take `files` (a map of path to content), but a form page
+  Never call `confirm_upload` for it: a confirmed upload is refused as a bundle. A token works once, even when the
+  call fails, so every call takes a new upload, and after any failure the zip is uploaded again. The zip may be at
+  most 50 MB. The tools also take `files` (a map of path to content), but a form page
   always carries the kit, and `form-kit.js` is never retyped into a tool call: for a form page, use the zip.
 - `add_interface_version` takes the whole bundle, every file, not a patch.
 - **`create_interface` with a `formId` creates a draft**: it does not publish unless you pass `publish: true`.

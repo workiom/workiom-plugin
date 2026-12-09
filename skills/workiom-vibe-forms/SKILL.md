@@ -95,10 +95,13 @@ for byte as shipped.
 2. `request_upload_url(fileName: "<slug>.zip", contentType: "application/zip", fileSize: <the exact bytes>)`.
 3. Run the exact `curl … -T` command from its `nextStep`, with the zip's path. A `412` means it is already stored:
    carry on.
-4. Pass its `fileToken` as `bundleFileToken`. `confirm_upload` is optional: the tool confirms it itself.
+4. Pass its `fileToken` as `bundleFileToken`. **Never call `confirm_upload` for the bundle**: a confirmed upload is
+   refused as a bundle. The zip may be at most 50 MB.
 
-- The same token works again in this conversation (the test page, then the real one) for about an hour. If a tool
-  says the token cannot be used, upload the zip again and pass the new token.
+- **A token works once**, even when the call fails. Every `create_interface` or `add_interface_version` needs a new
+  upload (2 and 3): the test page and the real page each get their own. After any failed call, pack and upload the
+  zip again for a new token. The one exception is an answer that nothing was uploaded yet: finish the PUT, then retry
+  with the same token. After a timeout, check with `get_interface` first: the version may have been saved.
 - **The PUT is blocked** (a network or proxy error): the sandbox may not reach the storage host. Tell the user to
   allow the `allowDomain` that `request_upload_url` answered (in Claude: Settings → Capabilities → Code execution →
   Additional allowed domains), then start again at 2.
@@ -310,7 +313,7 @@ Ask the user first: "The page works on the test form. Publish it on the real for
 Wait for a clear yes.
 
 1. `create_interface(interfaceId: <slug>, name, bundleFileToken, formId: <real form id>)`: the page's own slug (the
-   folder's name) and the same zip (the same token, or a new upload if the tool says so).
+   folder's name) and the same zip, uploaded again for a new token (the test page used the first one).
    - The test slug cannot be used again here: the test page still holds it.
    - With a `formId` the page is created as a draft; leave `publish` out or pass `publish: false`.
    - Check: the answer is a draft, version 1, with `url: null`.
