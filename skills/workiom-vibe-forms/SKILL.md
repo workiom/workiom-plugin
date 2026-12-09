@@ -52,9 +52,8 @@ Follow the steps in order. Do not skip a step.
   never read it back with `get_interface_files`: copy it from this skill's `assets/` with `cp`.
 - If a tool is missing or answers an error, stop and tell the user what it said (`references/mcp-and-rights.md`,
   "Errors on the public API").
-- **Until the web app's form-link redirect ships, the form's link still shows the normal form.** Until then a page is
-  reachable only at its own address, `{workspace address}/interface/_form/{shortToken}/`, for trying. Tell the user
-  this once, at step 1. After it ships, the form's link opens the page. Share the form's link in both cases.
+- **The form's link opens its page** (once the page is published), at the form's link and in its embed code. Always
+  share the form's link; the page's own address is only for trying.
 - Two points are still open: date-only fields at UTC+12 or later (`references/fields-and-values.md`, "DateTime"), and
   logic while the conditional-forms feature is off (`references/starting-values-logic.md`). Under discussion: accept
   the date limit or have `GetByToken` return the workspace's time zone; have `GetByToken` leave `logic` out while the

@@ -89,13 +89,12 @@ a theme it picks, and a shared link or an embed. It shows you a preview of the
 real page in the chat (where the chat can show one), in a fixed light theme
 unless you ask for dark, and you change what you like from there.
 
-One page serves both, so a form can switch between internal and external at
-any time. An internal form opened inside Workiom shows its page as part of the
+Once a form has a page, it stays internal or external; for the other kind,
+make a new form with its own copy of the page. An internal form opened inside Workiom shows its page as part of the
 app (no frame), in Workiom's light or dark; an external form shows the page on
 its own at its link or in the embed code. The page is tried on a test form first, never on your real form, and
 goes on the real form only after you say yes. You always share the form's own
-link. Until the web app's form-link redirect ships, that link still shows the
-normal form; the assistant tells you where to try the page meanwhile.
+link, and it opens the page.
 
 Later, ask to change the page, roll it back, disable or delete it, or change
 the form's fields, settings or images.
