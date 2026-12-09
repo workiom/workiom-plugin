@@ -7,22 +7,23 @@ Read at steps 4 and 5: what the packer checks and how to read it, and how to try
 Use the packer of the `workiom-vibe-apps` skill, in its form mode. It ships in the same plugin, next to this skill:
 
 ```bash
-PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form --out <slug>.files.json
+PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form -o <slug>.zip
 ```
 
 `<skill dir>` is the folder that holds this SKILL.md.
 
 - **Set `PYTHONIOENCODING=utf-8`, always on Windows.** The kit holds Arabic texts.
   - The packer now writes UTF-8 itself; the variable keeps an older packer from crashing.
-  - Without it an older packer crashes after "VALID" with a `UnicodeEncodeError`, exit 1, and a cut files map.
+  - Without it an older packer crashes with a `UnicodeEncodeError` and exit 1.
   - In PowerShell: `$env:PYTHONIOENCODING = 'utf-8'` before the command. Or run `python -X utf8`.
-- `--out` writes the files map to that file and prints only the summary. Use it: with the kit the map is about
-  65 KB. Read the file only when you build the `create_interface` or `add_interface_version` call, and pass its
-  JSON object as `files` unchanged. (`--json` instead prints the map on stdout.)
-- Exit 0: "VALID", and the whole files map is in the file (with `--json`: on stdout). Diagnostics are on stderr.
-- Exit 1 with FAIL lines: "INVALID", and no map is written. Fix every FAIL and run it again.
-- Exit 1 with a Python error after "VALID": the encoding problem above. Stdout is not a whole map. Run it again.
-- Never send a bundle the packer refused, and never send a cut map.
+- `-o <slug>.zip` writes the bundle as a zip with `index.html` at its top, and prints its exact size in bytes.
+  Upload that zip (SKILL.md, "Uploading the bundle") and pass its `fileToken` as `bundleFileToken`. Never read the
+  zip or the kit into the conversation.
+- Exit 0: "VALID — wrote <slug>.zip (N bytes)".
+- Exit 1 with FAIL lines: "INVALID", and no zip is written. Fix every FAIL and run it again.
+- Never send a bundle the packer refused, and never zip the folder by hand to skip a FAIL.
+- Do not use `--json` or `--out`: they print or write the files map, which a form page (it carries the kit) never
+  uses.
 - The packer checks the bundle's structure: `index.html` at the root, file types, sizes, paths.
 
 `--form` applies the form checks:
@@ -112,10 +113,10 @@ Then try the real bundle on a test form:
    - Rights: the same rule decides. The user who manages the real form manages a new form on the same list
      in the same app.
      - If `create_form` is refused, stop and tell the user (`references/mcp-and-rights.md`, "Rights").
-2. **Attach the page** to the test form: `create_interface(interfaceId: <test slug>, name, files, formId: <test form id>)`.
+2. **Attach the page** to the test form: `create_interface(interfaceId: <test slug>, name, bundleFileToken, formId: <test form id>)`.
    - The test slug is the test page's own, for example `<slug>-test`. Never the live page's slug.
-   - `files` is the packer's files map. With a `formId` the page is created as a draft; leave `publish` out or
-     pass `publish: false`.
+   - `bundleFileToken` is the uploaded zip's `fileToken` (SKILL.md, "Uploading the bundle"). With a `formId` the
+     page is created as a draft; leave `publish` out or pass `publish: false`.
    - Check: the answer is a draft, version 1, with `url: null`.
 3. **Publish it**: `publish_interface_version(interfaceId: <test slug>, version: 1)`.
    - Check: `get_form` on the test form shows the slug in `interfaceId`.
@@ -136,5 +137,6 @@ Then try the real bundle on a test form:
      - The page never shows the saved record or its id.
    - Ask the user to delete them. Or delete them yourself, with the user's yes, through the connector's record tools.
 
-Fix what fails, pack again (step 4), add a version to the test page (`add_interface_version` with `publish: false`),
+Fix what fails, pack again (step 4), upload the new zip, add a version to the test page (`add_interface_version` with
+its `bundleFileToken` and `publish: false`),
 publish it, and try again.

@@ -1,18 +1,14 @@
 ---
 name: workiom-vibe-forms
 description: >
-  Build and publish a Workiom "vibe form page": a custom web page that replaces the screen of one Workiom form,
-  internal (signed-in members) or external (anyone with the link), built and published through the Workiom MCP.
-  The page opens at the form's own link and uses only that link's access: it sends answers as the form does, with
-  the form's fields, settings and rights. Use this skill whenever the user asks to design, restyle, rebuild or
-  replace the page of a Workiom form, or wants a form that guests or members fill in through its link, e.g. "make
-  our Contact form match our brand", "build a custom page for the Leave request form", "give this public form its
-  own design", "make a public sign-up form for our Leads list". Use it also for later changes to such a page or its
-  form: change the form's fields, settings or images, add a page version, roll back, disable, enable or delete the
-  page. Not for app pages at {tenant}.workiom.com/interface/{appId}/ that read or edit records with the viewer's own
-  session (trackers, dashboards, mini-apps, in-app entry pages): use workiom-vibe-apps for those. "A form for my
-  team to add leads" is this skill when it is a Workiom Form with its own shareable link, and workiom-vibe-apps
-  when it is a page inside the workspace.
+  Build and publish a Workiom "vibe form page": a custom page that replaces the screen of one Workiom form, internal
+  (signed-in members) or external (anyone with the link), through the Workiom MCP. The page opens at the form's own
+  link and sends answers as the form does, with its fields, settings and rights. Use it whenever the user asks to
+  design, restyle or replace the page of a Workiom form, or wants a form that guests or members fill in through its
+  link, e.g. "make our Contact form match our brand", "make a public sign-up form for our Leads list". Also for later
+  changes: the form's fields, settings or images, a new page version, roll back, disable, enable or delete. Not for
+  app pages inside the workspace that use the viewer's own session (trackers, dashboards, in-app entry pages): use
+  workiom-vibe-apps for those.
 ---
 
 # Workiom Vibe Form Pages
@@ -51,8 +47,9 @@ Follow the steps in order. Do not skip a step.
 - **Build with the kit, never around it.** Prefer `mount()` with its options and `style.css`. For a design `mount()`
   cannot draw, use the kit's headless API. Never copy or re-implement the kit's value and sending rules, and never
   edit `form-kit.js` (`references/kit.md`).
-- **The tools and their parameters** are in `references/mcp-and-rights.md`. A bundle goes to the tools as the
-  `files` map the packer prints, never as a zip.
+- **The tools and their parameters** are in `references/mcp-and-rights.md`. A bundle goes to the tools as an
+  uploaded zip, `bundleFileToken` ("Uploading the bundle", below). Never retype `form-kit.js` into a tool call, and
+  never read it back with `get_interface_files`: copy it from this skill's `assets/` with `cp`.
 - If a tool is missing or answers an error, stop and tell the user what it said (`references/mcp-and-rights.md`,
   "Errors on the public API").
 - **Until the web app's form-link redirect ships, the form's link still shows the normal form.** Until then a page is
@@ -63,7 +60,7 @@ Follow the steps in order. Do not skip a step.
   the date limit or have `GetByToken` return the workspace's time zone; have `GetByToken` leave `logic` out while the
   feature is off, so the web form and the page behave alike.
 
-## The tools, the bundle and the calls
+## The tools and the bundle
 
 | Tool | Parameters |
 |---|---|
@@ -72,20 +69,43 @@ Follow the steps in order. Do not skip a step.
 | `create_form` | `listId`, `name`, then any form keys (`references/mcp-and-rights.md`, "Write a form") |
 | `update_form` | `formId`, then only the keys to change |
 | `delete_form` | `formId` |
-| `create_interface` | `interfaceId` (the slug), `name`, `files`, `formId`, `publish` (optional) |
-| `add_interface_version` | `interfaceId`, `files`, `versionName` (optional), `publish` (optional) |
+| `create_interface` | `interfaceId` (the slug), `name`, `bundleFileToken`, `formId`, `publish` (optional) |
+| `add_interface_version` | `interfaceId`, `bundleFileToken`, `versionName` (optional), `publish` (optional) |
 | `publish_interface_version` | `interfaceId`, `version` |
 | `get_interface` / `get_interface_files` | `interfaceId` (and `version`, `path` for the files) |
 | `disable_interface` / `enable_interface` | `interfaceId` (enable: `version`, optional) |
 | `update_interface` | `interfaceId`, `name` |
 | `delete_interface` | `interfaceId` |
-| `request_upload_url` / `confirm_upload` | images: `references/mcp-and-rights.md`, "Images" |
+| `request_upload_url` / `confirm_upload` | the bundle: "Uploading the bundle", below; images: `references/mcp-and-rights.md`, "Images" |
 
-- `files` is the packer's files map (step 4), never a zip. It holds `index.html` and every file of the page.
+- `bundleFileToken` is the `fileToken` of the page's zip (step 4), uploaded as below. The zip holds `index.html` and
+  every file of the page.
 - `create_interface` with a `formId` creates a **draft**; publish it with `publish_interface_version`.
 - `add_interface_version` **publishes by default**: pass `publish: false`, then publish after the try.
 - A version is a whole bundle: send every file, also the unchanged ones.
 - `create_form` and `update_form` never take `id`, `listId`, `appId`, `url` or `interfaceId`.
+
+## Uploading the bundle
+
+The bundle goes to `create_interface` and `add_interface_version` as a zip uploaded from your sandbox, never as file
+contents typed into the tool call. A page with the kit is 65 to 125 KB, too much to type, and the kit must stay byte
+for byte as shipped.
+
+1. Pack it into a zip (step 4): `vibe-pack.py ./<slug>/ --form -o <slug>.zip`. It prints the zip's exact size.
+2. `request_upload_url(fileName: "<slug>.zip", contentType: "application/zip", fileSize: <the exact bytes>)`.
+3. Run the exact `curl … -T` command from its `nextStep`, with the zip's path. A `412` means it is already stored:
+   carry on.
+4. Pass its `fileToken` as `bundleFileToken`. `confirm_upload` is optional: the tool confirms it itself.
+
+- The same token works again in this conversation (the test page, then the real one) for about an hour. If a tool
+  says the token cannot be used, upload the zip again and pass the new token.
+- **The PUT is blocked** (a network or proxy error): the sandbox may not reach the storage host. Tell the user to
+  allow the `allowDomain` that `request_upload_url` answered (in Claude: Settings → Capabilities → Code execution →
+  Additional allowed domains), then start again at 2.
+- If the domain cannot be allowed, stop and tell the user. The tools' `files` map is a last resort for small
+  bundles only, and a form page always carries the kit: **never retype `form-kit.js` into a tool call.**
+
+## The page's calls
 
 The page calls only these, at `window.__WORKIOM_API_BASE__` or, mounted, `ctx.apiBase()` (answers and rules:
 `references/page-and-calls.md`):
@@ -252,12 +272,12 @@ The rules most often broken. The kit keeps them; check each one in anything you 
 Use the packer of the `workiom-vibe-apps` skill, in its form mode. It ships in the same plugin, next to this skill:
 
 ```bash
-PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form --out <slug>.files.json
+PYTHONIOENCODING=utf-8 python3 <skill dir>/../workiom-vibe-apps/scripts/vibe-pack.py ./<slug>/ --form -o <slug>.zip
 ```
 
-`<skill dir>` is the folder that holds this SKILL.md. `--out` keeps the files map out of the conversation: read the
-file only when you build the tool call. Fix every FAIL, and treat every WARN as a FAIL unless
-`references/pack-and-try.md` lists it as reviewed. Never send a bundle the packer refused, or a cut map. Then check
+`<skill dir>` is the folder that holds this SKILL.md. The zip never passes through the conversation: upload it as
+"Uploading the bundle" says, and never read it or the kit. Fix every FAIL, and treat every WARN as a FAIL unless
+`references/pack-and-try.md` lists it as reviewed. Never send a bundle the packer refused. Then check
 by hand the rules most often broken (step 3), for anything you added. Never pack or publish the preview of step 5.
 
 ## Step 5: Try the page on a test form
@@ -271,14 +291,16 @@ Never try a page on the real form. Follow `references/pack-and-try.md`, "Step 5:
    want anything changed?" The user tweaks by reacting to the preview; nothing goes live without a clear yes.
 2. Make a test form on the same list with `create_form`: the real form's `sections` and settings, a name of its own,
    and never the real form's image ids (fresh uploads, or no images and say so).
-3. `create_interface` with the test form's `formId` and a test slug of its own (`<slug>-test`): a draft. Then
+3. `create_interface` with the test form's `formId`, a test slug of its own (`<slug>-test`) and the zip's
+   `bundleFileToken`: a draft. Then
    `publish_interface_version`, version 1.
 4. Open `{workspace address}/interface/_form/{shortToken}/` with the test form's link code, and check the fields,
    `?lang=ar`, `?embedded=true`, `?e=` in the past, the accent, the Send text and 320 px.
 5. Do not send from the test page unless the user agrees: every send creates a real record. Delete such records
    afterwards, with the user's yes.
 
-Fix what fails, pack again, add a version to the test page with `publish: false`, publish it, and try again.
+Fix what fails, pack again, upload the new zip, add a version to the test page with its `bundleFileToken` and
+`publish: false`, publish it, and try again.
 
 ## Step 6: Publish on the real form
 
@@ -287,8 +309,8 @@ This step is for a form with no page. For a form that already has one, use step 
 Ask the user first: "The page works on the test form. Publish it on the real form?"
 Wait for a clear yes.
 
-1. `create_interface(interfaceId: <slug>, name, files, formId: <real form id>)`: the page's own slug (the folder's
-   name) and the same files map.
+1. `create_interface(interfaceId: <slug>, name, bundleFileToken, formId: <real form id>)`: the page's own slug (the
+   folder's name) and the same zip (the same token, or a new upload if the tool says so).
    - The test slug cannot be used again here: the test page still holds it.
    - With a `formId` the page is created as a draft; leave `publish` out or pass `publish: false`.
    - Check: the answer is a draft, version 1, with `url: null`.

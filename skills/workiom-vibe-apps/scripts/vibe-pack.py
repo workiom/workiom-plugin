@@ -4,19 +4,21 @@ vibe-pack — validate a vibe app bundle and assemble the zip.
 
 Usage:
     vibe-pack.py <source-dir> [-o out.zip]     validate folder, write zip
+    vibe-pack.py <source-dir> --form -o out.zip  the same, with the form page checks
     vibe-pack.py <existing.zip> --check        validate a zip someone else made
     vibe-pack.py <source-dir> --json           validate, print the files map
-    vibe-pack.py <source-dir> --form --json    the same, with the form page checks
     vibe-pack.py <source-dir> --out map.json   validate, write the files map to a file
 
 Exit 0 = valid (zip written if input was a folder). Exit 1 = violations listed.
 
---json prints the bundle as {"path": "content"} on stdout, ready to hand to the
-create_interface / add_interface_version MCP tools. Nothing is written to disk and no
-zip is made: the tools take the files themselves, and round-tripping a binary
-through a tool call would cost context for nothing. Diagnostics go to stderr so
-stdout stays parseable. --out writes the same map to a file instead and prints only the
-summary, so a large bundle does not pass through the conversation twice.
+The zip is the usual way to publish: it has index.html at its top, its exact size is
+printed, and it is uploaded with the MCP's request_upload_url and passed to
+create_interface / add_interface_version as bundleFileToken, so the bundle never travels
+through the conversation.
+
+--json prints the bundle as {"path": "content"} on stdout instead, for the tools' `files`
+fallback when no upload is possible; diagnostics then go to stderr so stdout stays
+parseable. --out writes the same map to a file and prints only the summary.
 
 This is the executable form of the Phase-1 self-check: everything vibe-admin
 will reject, plus the HTML-content rules the Worker cannot see (asset paths,
@@ -519,7 +521,7 @@ def main():
 
     out = args.output or default_out
     write_zip(entries, out)
-    print(f"\nVALID — wrote {out}")
+    print(f"\nVALID — wrote {out} ({os.path.getsize(out)} bytes)")
     sys.exit(0)
 
 

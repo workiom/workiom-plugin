@@ -330,7 +330,8 @@ var OPTIONS = {
 
 When you pack (SKILL.md, step 4) with `--form`, expect these:
 
-- Use `--out <file>`: the kit makes the files map about 65 KB. Read the file only when you build the tool call.
+- Use `-o <slug>.zip` and upload the zip (SKILL.md, "Uploading the bundle"): with the kit the bundle is 65 KB or
+  more, too much to send as file contents in a tool call. Never read the zip or the kit.
 
 - The packer writes its output as UTF-8. The kit holds Arabic texts; an older packer crashed on Windows without
   `PYTHONIOENCODING=utf-8`, so set it there anyway.

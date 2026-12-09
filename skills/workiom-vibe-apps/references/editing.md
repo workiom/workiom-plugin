@@ -13,14 +13,19 @@ first:
 get_interface_files(interfaceId)        → the live version's file list (paths, sizes, which are binary)
 get_interface_files(interfaceId, path: [...])
                                         → those files' contents, as a files map
+   write them to ./<interfaceId>/       → binaries decoded from base64, every file byte for byte
    edit the files                       → keep everything not being changed
-add_interface_version(interfaceId, ...) → publish the edit
+vibe-pack.py ./<interfaceId>/ -o <interfaceId>.zip
+request_upload_url + PUT the zip        → SKILL.md, Step 7
+add_interface_version(interfaceId, versionName, bundleFileToken) → publish the edit
 ```
 
 A call returns at most ~200 KB of content; anything listed in `omitted` needs
 another call. Binary files come back (as base64) only when named in `path`.
-`add_interface_version` must carry **every** file in the file list, unchanged and
-binary ones included, so read them all before publishing.
+The new version must carry **every** file in the file list, unchanged and
+binary ones included, so read them all and write them into the folder before
+packing. The edit goes up as a zip like any other version (SKILL.md, Step 7),
+never as file contents typed into the tool call.
 
 Step 2's schema discovery still runs — the fetched source tells you what the
 app does, never what the list currently contains.

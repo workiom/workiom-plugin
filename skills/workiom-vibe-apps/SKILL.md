@@ -1,24 +1,14 @@
 ---
 name: workiom-vibe-apps
 description: >
-  Generate Workiom "vibe apps" — self-contained static web apps, one page or
-  several plus any assets they need, that run inside a Workiom tenant at
-  {tenant}.workiom.com/interface/{appId}/ and interact with Workiom lists using
-  the logged-in viewer's own session. Use this skill whenever the user asks
-  to build, generate, change, or package an internal Workiom page, in-app
-  entry page, tracker, or mini-app — e.g. "I need an app that collects bug
-  reports", "make a page inside Workiom where my team adds leads to the Leads
-  list", "add a field to the vibe app we made". Covers the full pipeline: light intake → schema discovery via the
-  Workiom MCP → schema-grounded requirements confirmation → generation →
-  validation via scripts/vibe-pack.py → optional in-chat preview → publishing
-  through the Workiom MCP. Also edits apps that already exist, by fetching
-  their real source rather than regenerating them. The deliverable is a live
-  app the user can open, not a file to hand off. Not for a Workiom Form — a
-  form with its own link that guests (external) or members (internal) fill
-  in, or a custom page for one: use workiom-vibe-forms for that. "A form for
-  my team to add leads" is this skill when it is a page inside the workspace
-  using the viewer's session, and workiom-vibe-forms when it is a Workiom Form
-  with a shareable link.
+  Generate Workiom "vibe apps": self-contained static web apps (one page or several, plus assets) that run inside a
+  Workiom tenant at {tenant}.workiom.com/interface/{appId}/ and read and write Workiom lists with the logged-in
+  viewer's own session. Use it whenever the user asks to build, change or package an internal Workiom page, in-app
+  entry page, tracker or mini-app, e.g. "make a page where my team adds leads to the Leads list", "add a field to
+  the vibe app we made". Covers intake, schema discovery via the Workiom MCP, requirements confirmation,
+  generation, validation and zipping with scripts/vibe-pack.py, optional preview, upload and publishing. Edits
+  existing apps from their real source. Not for a Workiom Form with its own shareable link, or a custom page for
+  one: use workiom-vibe-forms for that.
 ---
 
 # Workiom Vibe App Generator
@@ -36,9 +26,10 @@ The pipeline is strict and ordered. Do not skip or reorder steps.
 2. Discover   MCP: app → list(s) → fields   (live schema, never memory)
 3. Confirm    ~10 schema-grounded content + style questions
 4. Generate   system rules below + <app_schema> → files (html/css/js/json, 1+ pages)
-5. Validate   python3 <skill dir>/scripts/vibe-pack.py <folder> --json  → files map
+5. Validate   python3 <skill dir>/scripts/vibe-pack.py <folder> -o <id>.zip  → bundle zip
 6. Preview    Artifact side-panel preview vs. mock data, iterate    (when available)
-7. Publish    MCP: create_interface / add_interface_version → live URL
+7. Publish    MCP: request_upload_url + PUT the zip, then create_interface /
+              add_interface_version with bundleFileToken → live URL
 ```
 
 **Changing an app that already exists starts differently.** Fetch its real
@@ -223,18 +214,18 @@ Write the files to a folder named after the app id
 `_health`, `admin`), then:
 
 ```bash
-python3 <skill dir>/scripts/vibe-pack.py ./<interfaceId>/ --json
+python3 <skill dir>/scripts/vibe-pack.py ./<interfaceId>/ -o <interfaceId>.zip
 ```
 
 `<skill dir>` is the folder that holds this SKILL.md: `scripts/` is relative
 to the skill, not to your working directory, so a bare
 `python3 scripts/vibe-pack.py` only works when run from inside it.
 
-- **Exit 0** → the files map is on stdout, ready for Step 7. Diagnostics go to
-  stderr, so stdout is safe to parse.
-- **Exit 1** → violations listed with file:line, and stdout stays empty.
+- **Exit 0** → `VALID — wrote <interfaceId>.zip (N bytes)`: the zip, with
+  `index.html` at its top, ready for Step 7.
+- **Exit 1** → violations listed with file:line, and no zip is written.
   **Fix them and re-run.** Never publish files the script rejected, never
-  hand-assemble the files map to skip a FAIL, never ask the user to ignore one.
+  zip the folder by hand to skip a FAIL, never ask the user to ignore one.
 - **WARN lines** need a human glance, not a fix — e.g. `Abp.AuthToken`
   flagged inside the legitimate `getCookie` pattern is expected.
 
@@ -262,20 +253,39 @@ so in one line and skip straight to Step 7. Never publish the preview build.
 
 ## Step 7 — Publish
 
-Pass the files map from Step 5 straight to the MCP. Never build a zip; the
-tools take the files themselves.
+The bundle travels as the zip from Step 5, uploaded from your sandbox, never
+as file contents typed into the tool call:
+
+1. `request_upload_url(fileName: "<interfaceId>.zip", contentType: "application/zip", fileSize: <the zip's exact bytes>)`.
+2. Run the exact `curl … -T` command from its `nextStep`, with the zip's path
+   in place of the file name. A `412` answer means the zip is already stored:
+   carry on.
+3. Pass its `fileToken` as `bundleFileToken`. `confirm_upload` is optional
+   here; the tool confirms the upload itself.
 
 **New app:**
 
 ```
-create_interface(interfaceId, name, icon, color, description, files)
+create_interface(interfaceId, name, icon, color, description, bundleFileToken)
 ```
 
 **Updating an app that already exists** — check with `get_interfaces` first:
 
 ```
-add_interface_version(interfaceId, versionName, files)
+add_interface_version(interfaceId, versionName, bundleFileToken)
 ```
+
+**If the PUT is blocked** (a network or proxy error, or `403` from the proxy
+rather than storage): the sandbox may not reach the storage host. Tell the
+user to add the `allowDomain` from `request_upload_url` to their allowed
+domains (in Claude: Settings → Capabilities → Code execution → Additional
+allowed domains), then retry with a new `request_upload_url`. Only as a last
+resort, and only for a small bundle you wrote yourself in this conversation,
+pass the files map instead (`vibe-pack.py <folder> --json`, as `files`).
+Never retype a library or other large file into a tool call.
+
+If a tool answers that the token cannot be used (expired, or confirmed in
+another conversation), upload the zip again and pass the new token.
 
 Both publish immediately by default and return the version that went live.
 Pass `publish: false` only when the user explicitly wants a draft they will

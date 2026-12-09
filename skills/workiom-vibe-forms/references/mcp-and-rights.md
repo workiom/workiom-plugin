@@ -185,8 +185,8 @@ The page is an "interface" attached to one form.
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `create_interface` | `interfaceId` (the slug), `name`, `files`, `formId`, `publish` (optional) | Creates the page on the form. |
-| `add_interface_version` | `interfaceId`, `files`, `versionName` (optional), `publish` (optional) | Uploads a new version. |
+| `create_interface` | `interfaceId` (the slug), `name`, `bundleFileToken`, `formId`, `publish` (optional) | Creates the page on the form. |
+| `add_interface_version` | `interfaceId`, `bundleFileToken`, `versionName` (optional), `publish` (optional) | Uploads a new version. |
 | `publish_interface_version` | `interfaceId`, `version` | Makes that version live: publish, or roll back. |
 | `get_interface` | `interfaceId` | Reads the page and its versions. |
 | `get_interface_files` | `interfaceId`, `version` (optional), `path` (optional) | Lists a version's files, or reads the named ones as a files map. |
@@ -195,8 +195,10 @@ The page is an "interface" attached to one form.
 | `update_interface` | `interfaceId`, `name` | Renames the page. |
 | `delete_interface` | `interfaceId` | Deletes the page for good. |
 
-- `files` is the bundle as a map of relative path to content: the packer's `--json` output (SKILL.md, step 4).
-  Never a zip. It must hold `index.html`.
+- `bundleFileToken` is the `fileToken` of the page's zip, packed with `-o` (SKILL.md, step 4) and uploaded with
+  `request_upload_url` and a PUT (SKILL.md, "Uploading the bundle"). The zip must hold `index.html` at its top.
+  `confirm_upload` is optional for it. The tools also take `files` (a map of path to content), but a form page
+  always carries the kit, and `form-kit.js` is never retyped into a tool call: for a form page, use the zip.
 - `add_interface_version` takes the whole bundle, every file, not a patch.
 - **`create_interface` with a `formId` creates a draft**: it does not publish unless you pass `publish: true`.
   Leave it a draft, try it, then publish with `publish_interface_version`.
@@ -213,7 +215,7 @@ The page is an "interface" attached to one form.
 | `interfaceId` | The page's slug. Lower case. Unique in the workspace, app pages included. |
 | `name` | The page's name. |
 | `formId` | The form's id. |
-| `files` | The files map, with `index.html`. |
+| `bundleFileToken` | The `fileToken` of the uploaded zip, with `index.html` at its top. |
 
 - The slug must match `^[a-z0-9][a-z0-9-]{0,63}$`.
 - The slug may not be `studio`, `_api`, `_preview`, `_health` or `admin`.
@@ -230,7 +232,8 @@ The page is an "interface" attached to one form.
 
 ### Add a version
 
-- `add_interface_version` with `files`, `versionName` and `publish: false`. Then publish it.
+- `add_interface_version` with `bundleFileToken` (the new zip, uploaded), `versionName` and `publish: false`. Then
+  publish it.
 - A version is not live until it is published.
 - A disabled page refuses new versions: 409, reason `app_disabled`.
 
