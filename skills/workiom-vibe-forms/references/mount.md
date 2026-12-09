@@ -41,6 +41,7 @@ ctx = {
   autofocus,          // false: the first screen takes no focus
   lang?,              // optional: "en", "ar" or "tr"; else the member's language cookie, else the browser's
   params?,            // optional: the link variables, as a query string, URLSearchParams or { name: value }
+  preview?,          // optional: true in the form editor's preview: nothing is sent or uploaded (kit.md, "Preview")
   openRecord?(t),     // optional, unused by the templates
 }
 ```

@@ -88,6 +88,7 @@ var OPTIONS = {
   stay left to right.
 - It carries every text of its own in `en`, `ar` and `tr`.
 - `embedded=true`: adds the class `embedded` to `<html>`. `style.css` then drops the outer padding. No cover, no logo.
+- `preview=1` (mounted: `ctx.preview: true`): the form editor's preview. See "Preview" below.
 - `?e=` before the visitor's today: the closed and expired texts. The form is not loaded.
 - Enter never sends. In a field it moves to the next one, and from the last field to the Send button; only the
   Send button sends, as on the web form. Text areas keep Enter for a new line.
@@ -339,6 +340,29 @@ When you pack (SKILL.md, step 4) with `--form`, expect these:
   That is expected only for a clean page (below); otherwise put the shipped kit back.
 - The packer does not flag the SVG `xmlns`, the `https://` placeholder, the `http`/`https` test for Markdown links,
   or `role="alert"`.
+
+## Preview
+
+The form editor shows a vibe page in a frame with `?preview=1` added to its address (mounted: `ctx.preview: true`).
+The page then works as usual (screens, fields, logic, formulas, pickers, scrolling) but writes nothing:
+
+- Send runs the page's checks, then succeeds without calling the API. `submit()` and the headless `submit()`
+  answer `{ ok: true, preview: true }`, and the kit's own success screen adds the note `previewNote`
+  ("Preview: nothing was sent."). A page that draws its own success screen shows `Kit.text('previewNote')` when
+  `res.preview` is true, as the conversational template does.
+- Uploads stay in the browser: the file shows in its field, nothing reaches the server.
+- Any other write through `kit.call` is refused with the same note. Reads work as usual.
+- `context.preview` says whether the page is in preview.
+
+In a frame, the kit also tells the editor through `postMessage` (any origin; only a flag and a number go out):
+
+- `{ type: "workiom-form:preview-ready", version: 1 }` once the kit is running: this page honours preview. The
+  editor lets clicks through only after this message. A page published with an older kit never sends it and stays
+  read-only.
+- `{ type: "workiom-form:height", height }` whenever the page's height changes, so the frame can fit it.
+
+Never write a page that sends answers or files around the kit (its own `fetch` or `XMLHttpRequest`): preview could
+not stop it.
 
 ## Test hooks
 

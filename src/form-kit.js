@@ -69,7 +69,7 @@
 
   const TEXTS = {
     en: {
-      loading: 'Loading…', send: 'Send', sending: 'Sending…', sent: 'Submitted. Thank you!',
+      loading: 'Loading…', send: 'Send', sending: 'Sending…', sent: 'Submitted. Thank you!', previewNote: 'Preview: nothing was sent.',
       closed: 'This form is no longer accepting submissions.', expired: 'This form has expired.',
       unavailable: 'This form is not available right now.', required: 'Required.', none: 'None',
       connection: 'Connection problem. Your answers are kept: send again.',
@@ -98,7 +98,7 @@
       rowAttention: 'A new record needs attention.'
     },
     ar: {
-      loading: 'جارٍ التحميل…', send: 'إرسال', sending: 'جارٍ الإرسال…', sent: 'تم الإرسال. شكرًا لك!',
+      loading: 'جارٍ التحميل…', send: 'إرسال', sending: 'جارٍ الإرسال…', sent: 'تم الإرسال. شكرًا لك!', previewNote: 'معاينة: لم يُرسَل شيء.',
       closed: 'لم يعد هذا النموذج يقبل الإجابات.', expired: 'انتهت صلاحية هذا النموذج.',
       unavailable: 'هذا النموذج غير متاح حاليًا.', required: 'مطلوب.', none: 'لا شيء',
       connection: 'مشكلة في الاتصال. إجاباتك محفوظة: أرسل مرة أخرى.',
@@ -127,7 +127,7 @@
       rowAttention: 'سجل جديد يحتاج إلى تصحيح.'
     },
     tr: {
-      loading: 'Yükleniyor…', send: 'Gönder', sending: 'Gönderiliyor…', sent: 'Gönderildi. Teşekkürler!',
+      loading: 'Yükleniyor…', send: 'Gönder', sending: 'Gönderiliyor…', sent: 'Gönderildi. Teşekkürler!', previewNote: 'Önizleme: hiçbir şey gönderilmedi.',
       closed: 'Bu form artık yanıt kabul etmiyor.', expired: 'Bu formun süresi doldu.',
       unavailable: 'Bu form şu anda kullanılamıyor.', required: 'Zorunlu.', none: 'Hiçbiri',
       connection: 'Bağlantı sorunu. Yanıtlarınız saklandı: yeniden gönderin.',
@@ -192,6 +192,7 @@
         const m = document.cookie.match(/(?:^|; )Abp\.AuthToken=([^;]+)/);
         return m ? { Authorization: 'Bearer ' + decodeURIComponent(m[1]) } : {};
       },
+      preview: new URLSearchParams(location.search).get('preview') === '1',
       onAuthExpired() { /* the page says so in the banner; the member signs in in another tab */ },
       top: document.documentElement, asset: path => path, setTitle: text => { document.title = text; }
     };
@@ -202,7 +203,7 @@
     const form = ctx.form || {};
     return {
       page: false, token: form.token, isPrivate: form.isPrivate !== false, params: paramsOf(ctx.params),
-      lang: typeof ctx.lang === 'string' ? ctx.lang : null,
+      lang: typeof ctx.lang === 'string' ? ctx.lang : null, preview: ctx.preview === true,
       apiBase: () => (typeof ctx.apiBase === 'function' ? ctx.apiBase() : ''),
       headers: () => (typeof ctx.headers === 'function' ? ctx.headers() : null),
       onAuthExpired: () => { if (typeof ctx.onAuthExpired === 'function') ctx.onAuthExpired(); },
@@ -218,6 +219,14 @@
   const TOKEN = env.token;
   const PRIVATE = !!env.isPrivate;
   const top = env.top;
+  /**
+   * Preview (?preview=1 on the page, ctx.preview in Workiom): the form editor shows the page as it is, but nothing is
+   * written. A send resolves as a success that saved nothing, an upload stays in the browser, and any other write
+   * through call() is refused. Reads (the form, lookups, formulas, people) work as usual.
+   */
+  const PREVIEW = !!env.preview;
+  const PREVIEW_READS = /^\/api\/services\/app\/(Data\/CalculatePublicFormCalculatedFieldValue|Data\/LookupForPublicForm|CommonLookup\/FindUsersWithToken)\b/;
+  const previewFiles = new Map(); // preview file id -> the File, shown from the browser
 
   /**
    * The page's language: the link's ?lang= (en, ar or tr; any other value means English). Without it, a page drawn
@@ -277,6 +286,9 @@
   }
 
   async function call(method, path, body, extraHeaders, signal) {
+    if (PREVIEW && method !== 'GET' && !PREVIEW_READS.test(path)) {
+      const err = new Error(t('previewNote')); err.kind = 'preview'; err.error = { message: t('previewNote') }; throw err;
+    }
     const auth = authHeaders();
     if (auth === null) { signedOut(); throw refused(401, null); }
     const headers = Object.assign({ 'Accept-Language': LANG }, auth, extraHeaders || {});
@@ -322,6 +334,11 @@
   }
 
   async function upload(file) {
+    if (PREVIEW) {
+      const id = 'preview-' + uuid();
+      previewFiles.set(id, file);
+      return { _id: id, fileName: file.name, contentType: file.type || 'application/octet-stream' };
+    }
     const fd = new FormData();
     fd.append('file', file, file.name);
     const path = PRIVATE ? '/File/Upload' : '/File/UploadForPublicForm?' + linkQuery();
@@ -333,6 +350,7 @@
 
   /** An uploaded file's address: external pages by the form link; internal pages fetch with the bearer (an <img> cannot send it). */
   async function uploadedUrl(fileToken) {
+    if (previewFiles.has(fileToken)) return URL.createObjectURL(previewFiles.get(fileToken));
     await apiBase();
     if (!PRIVATE) return API + '/File/DownloadForPublicForm?' + linkQuery() + '&fileId=' + enc(fileToken);
     const auth = authHeaders();
@@ -1606,6 +1624,7 @@
    * 5 tries. Resolves with the saved record (never show it), or throws the call's error.
    */
   async function send(data) {
+    if (PREVIEW) { await sleep(400); kit.savedId = null; return null; }
     kit.key = kit.key || uuid();
     const path = PRIVATE ? '/api/services/app/Data/SubmitPrivateForm?formId=' + enc(kit.form.id)
       : '/api/services/app/Data/SubmitPublicForm?formToken=' + enc(TOKEN);
@@ -1637,9 +1656,10 @@
       sendButton.disabled = false; sendButton.textContent = kit.sendText;
       return failed(err);
     }
-    kit.root.replaceChildren(el('div', { class: 'done', role: 'status' }, markdown(kit.form.submissionMessage || t('sent'))));
+    kit.root.replaceChildren(el('div', { class: 'done', role: 'status' }, markdown(kit.form.submissionMessage || t('sent')),
+      PREVIEW ? el('p', { class: 'preview-note' }, t('previewNote')) : null));
     setState('SUBMITTED');
-    return { ok: true, id: kit.savedId };
+    return PREVIEW ? { ok: true, id: null, preview: true } : { ok: true, id: kit.savedId };
   }
 
   /** Reads a refused send in the recipe's order: validation errors, then error.code, then error.message. The answers are kept. */
@@ -2029,7 +2049,8 @@
           return r;
         }
         sent = true;
-        return { ok: true, submissionMessage: kit.form.submissionMessage || null };
+        return PREVIEW ? { ok: true, preview: true, submissionMessage: kit.form.submissionMessage || null }
+          : { ok: true, submissionMessage: kit.form.submissionMessage || null };
       }
     };
     return ctl;
@@ -2060,7 +2081,7 @@
       create,
       destroy,
       // The data layer, for both ways: the form's calls with the right headers, and its texts.
-      get context() { return Object.freeze({ apiBase: API, token: TOKEN, isPrivate: PRIVATE, lang: LANG, embedded: EMBEDDED, inHost: !env.page }); },
+      get context() { return Object.freeze({ apiBase: API, token: TOKEN, isPrivate: PRIVATE, lang: LANG, embedded: EMBEDDED, inHost: !env.page, preview: PREVIEW }); },
       types: Object.freeze(Object.assign({}, DT)),
       call: (method, path, body, headers, signal) => call(method, path, body, headers, signal),
       upload: file => upload(file),
@@ -2081,7 +2102,28 @@
     pageKit = makeKit(pageEnv());
     const state = pageKit.state;
     window.__kit = state;
+    if (pageKit.api.context.preview) tellEditor();
     return pageKit.api;
+  }
+
+  /**
+   * Preview in a frame: tells the form editor (the parent window) that this page honours ?preview=1, so the editor
+   * may let clicks through, and keeps it told the page's height so the frame can fit it. A page whose kit predates
+   * preview never says so, and the editor keeps it read-only. Only a flag and a number go out, so any origin is fine.
+   */
+  function tellEditor() {
+    if (window.parent === window) return;
+    const post = msg => { try { window.parent.postMessage(msg, '*'); } catch (_) { /* no parent to tell */ } };
+    post({ type: 'workiom-form:preview-ready', version: 1 });
+    let last = -1;
+    const measure = () => {
+      const h = Math.ceil(document.documentElement.scrollHeight);
+      if (h !== last) { last = h; post({ type: 'workiom-form:height', height: h }); }
+    };
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(document.documentElement);
+    if (document.body && window.ResizeObserver) new ResizeObserver(measure).observe(document.body);
+    window.addEventListener('load', measure);
+    measure();
   }
 
   window.WorkiomFormKit = Object.freeze({

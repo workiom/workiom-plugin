@@ -93,6 +93,7 @@ export async function mount(root, ctx) {
     autofocus: ctx.autofocus !== false,
     lang: typeof ctx.lang === "string" ? ctx.lang : null,
     params: ctx.params || null,
+    preview: ctx.preview === true,
     openRecord: typeof ctx.openRecord === "function" ? (target) => ctx.openRecord(target) : null,
     shell: wrapper,
     base: HERE.href,

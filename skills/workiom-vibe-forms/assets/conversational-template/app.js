@@ -534,7 +534,7 @@
       var res;
       try { res = await ctl.submit(); } finally { sending = false; }
       if (!alive) return;
-      if (res.ok || res.stage === 'sent') return doneScreen(res.submissionMessage || form.submissionMessage);
+      if (res.ok || res.stage === 'sent') return doneScreen(res.submissionMessage || form.submissionMessage, res.preview);
       btn.disabled = false; btn.textContent = sendText() + ' ✈';
       // A field the visitor can fix: go back to it with the kit's message.
       var bad = steps().filter(function (f) { return f.error && drawn(f); })[0];
@@ -543,7 +543,7 @@
       var box = app.querySelector('.error[role="alert"]');
       if (box) { box.textContent = res.message || ''; shake(app.querySelector('.card')); }
     }
-    function doneScreen(message) {
+    function doneScreen(message, preview) {
       at = 'done';
       setState('SUBMITTED');
       nav();
@@ -552,6 +552,7 @@
         h('div', { class: 'badge', text: '✓' }),
         h('h1', null, h('span', { class: 'grad', text: t('done') })),
         message ? md(message, 'lead') : h('p', { class: 'lead', text: k('sent') }),
+        preview ? h('p', { class: 'preview-note', text: k('previewNote') }) : null,
         h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn ghost', text: t('another'),
           onclick: function () { ctl.reset().then(function () { if (!alive) return; at = 'welcome'; setState('READY'); render(); }); } })))));
       confetti();

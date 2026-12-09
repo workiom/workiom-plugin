@@ -188,3 +188,4 @@ input[type="date"].big { max-width: 320px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.preview-note { margin: 12px auto 0; color: var(--muted); font-size: 14px; }

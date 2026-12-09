@@ -85,3 +85,4 @@ button.link { min-width: 44px; border: 0; background: none; color: var(--link); 
   h1 { font-size: 22px; }
   .actions button.primary { flex: 1 1 100%; }
 }
+.preview-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
