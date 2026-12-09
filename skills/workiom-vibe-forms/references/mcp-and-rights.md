@@ -29,6 +29,7 @@ A refusal answers `{ error: { message, code, context } }`:
 |---|---|
 | 404 `FORM_NOT_FOUND`, `LIST_NOT_FOUND`, `APP_NOT_FOUND` | The id is unknown. |
 | 403 `FORBIDDEN` | The user may not do this (below, "Rights"). |
+| 403 `INTERFACE_REQUEST_REJECTED`, `context.reason: "vibe_forms_disabled"` | Vibe forms are off in this workspace, so no form can get a page. Tell the user: an admin or a plan upgrade must turn vibe forms on first. The form still works at its link as a normal form. Don't retry, and delete nothing. |
 | 403 `FORBIDDEN`, `context.reason: "private_forms_disabled"` | Internal forms are off in this workspace. Tell the user: the form cannot be internal until the workspace's plan or an admin turns internal forms on. Make it external only if the user asks. |
 | 400 `VALIDATION_ERROR` | `context.errors` lists every problem, each `{ message, members }`. |
 | 400 `FIELD_NOT_FOUND` | A field is not on the form's list, or a linked-record setting names a field the linked list does not have. `context.fieldIds` names them. |
@@ -297,6 +298,7 @@ Read `error.code` together with the HTTP status.
 | 409 | `never_published` | Enabling a page that was never published. |
 | 404 | `form_not_found` | The form is unknown, or in the trash. |
 | 409 | `form_has_page` | The form already has a page. |
+| 403 | `vibe_forms_disabled` | Vibe forms are not in the plan: no form can get a page. |
 | 403 | `private_forms_disabled` | Internal forms are not in the plan. |
 
 ### Trying a page
